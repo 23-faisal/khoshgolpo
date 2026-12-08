@@ -1,0 +1,9 @@
+import { notFound } from "next/navigation";
+import { hasLocale } from "next-intl";
+
+import { routing, type AppLocale } from "./routing";
+
+export function requireLocale(locale: string): AppLocale {
+  if (!hasLocale(routing.locales, locale)) notFound();
+  return locale;
+}
