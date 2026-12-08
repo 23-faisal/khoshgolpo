@@ -1,0 +1,28 @@
+{
+  "name": "khoshgolpo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Khoshgolpo — realtime chat and audio/video calls.",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @khoshgolpo/web --filter @khoshgolpo/socket dev",
+    "dev:web": "pnpm --filter @khoshgolpo/web dev",
+    "dev:socket": "pnpm --filter @khoshgolpo/socket dev",
+    "build": "pnpm -r --if-present build",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "test:e2e": "pnpm --filter @khoshgolpo/web test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "eslint": "^10.16.0",
+    "eslint-config-next": "^16.5.1",
+    "prettier": "^3.10.2",
+    "typescript": "^5.9.3"
+  }
+}
