@@ -8,6 +8,9 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const nextConfig: NextConfig = {
   transpilePackages: ["@khoshgolpo/shared"],
   serverExternalPackages: ["mongoose"],
+  images: {
+    remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
+  },
   outputFileTracingRoot: path.join(process.cwd(), "../.."),
 };
 

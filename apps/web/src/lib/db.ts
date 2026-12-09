@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { User } from "@khoshgolpo/shared/server";
 
 type MongooseCache = {
   conn: typeof mongoose | null;
@@ -30,10 +31,20 @@ export async function connectDB(): Promise<typeof mongoose> {
 
   try {
     cache.conn = await cache.promise;
+    await dropLegacyGuestTtlIndex();
     return cache.conn;
   } catch (error) {
     cache.promise = null;
     throw error;
+  }
+}
+
+// Phase 1 created a TTL index that deleted guests before their data could be cascaded.
+async function dropLegacyGuestTtlIndex(): Promise<void> {
+  try {
+    await User.collection.dropIndex("guest_ttl");
+  } catch {
+    // The index was already removed or never existed.
   }
 }
 

@@ -7,6 +7,6 @@ describe("socket server health endpoint", () => {
   it("returns a healthy response", async () => {
     const response = await request(createApp()).get("/health").expect(200);
 
-    expect(response.body).toEqual({ status: "ok", service: "khoshgolpo-socket" });
+    expect(response.body).toEqual({ status: "ok", service: "khoshgolpo-socket", online: 0 });
   });
 });

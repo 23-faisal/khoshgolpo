@@ -1,3 +1,5 @@
+import { Conversation, Message } from "@khoshgolpo/shared/server";
+
 import { connectDB } from "@/lib/db";
 import { User } from "@/lib/models/user";
 
@@ -12,7 +14,17 @@ export async function cleanupExpiredGuests(now: Date = new Date()): Promise<numb
 
   const ids = expired.map((user) => user._id);
 
-  // Phase 2+ will cascade-delete this guest's messages and conversations here.
+  // A guest's direct conversations and messages are removed with the account.
+  const conversations = await Conversation.find({ "members.userId": { $in: ids } })
+    .select("_id")
+    .lean();
+  const conversationIds = conversations.map((conversation) => conversation._id);
+
+  await Message.deleteMany({
+    $or: [{ conversationId: { $in: conversationIds } }, { senderId: { $in: ids } }],
+  });
+  await Conversation.deleteMany({ _id: { $in: conversationIds } });
+
   const result = await User.deleteMany({ _id: { $in: ids } });
 
   return result.deletedCount ?? 0;

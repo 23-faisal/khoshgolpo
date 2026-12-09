@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Conversation, Message } from "@khoshgolpo/shared/server";
 
 import { cleanupExpiredGuests } from "./guest-cleanup";
 
@@ -45,5 +46,39 @@ describe("cleanupExpiredGuests", () => {
     });
 
     await expect(cleanupExpiredGuests()).resolves.toBe(0);
+  });
+
+  it("cascades the guest's conversations and messages", async () => {
+    const now = new Date();
+    const guest = await User.create({
+      displayName: "Guest-1004",
+      isGuest: true,
+      guestExpiresAt: new Date(now.getTime() + 60 * 60 * 1000),
+    });
+    const other = await User.create({
+      displayName: "Other User",
+      email: "other@example.com",
+      isGuest: false,
+    });
+
+    const conversation = await Conversation.create({
+      type: "direct",
+      directKey: [guest._id.toString(), other._id.toString()].sort().join(":"),
+      members: [{ userId: guest._id }, { userId: other._id }],
+    });
+
+    await Message.create({
+      conversationId: conversation._id,
+      senderId: guest._id,
+      type: "text",
+      text: "hello",
+    });
+
+    const deleted = await cleanupExpiredGuests(new Date(now.getTime() + 2 * 60 * 60 * 1000));
+
+    expect(deleted).toBe(1);
+    await expect(Conversation.findById(conversation._id)).resolves.toBeNull();
+    await expect(Message.countDocuments({ conversationId: conversation._id })).resolves.toBe(0);
+    await expect(User.findById(other._id)).resolves.not.toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import type { ReactNode } from "react";
 
+import { QueryProvider } from "@/components/query-provider";
 import { SiteHeader } from "@/components/site-header";
 import { ThemeProvider } from "@/components/theme-provider";
 import { requireLocale } from "@/i18n/require-locale";
@@ -53,10 +54,12 @@ export default async function LocaleLayout({
             enableSystem
             disableTransitionOnChange
           >
-            <div className="flex min-h-dvh flex-col">
-              <SiteHeader />
-              <main className="flex flex-1 flex-col">{children}</main>
-            </div>
+            <QueryProvider>
+              <div className="flex min-h-dvh flex-col">
+                <SiteHeader />
+                <main className="flex flex-1 flex-col">{children}</main>
+              </div>
+            </QueryProvider>
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

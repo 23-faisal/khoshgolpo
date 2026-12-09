@@ -13,8 +13,11 @@ describe("User model indexes", () => {
     expect(findIndex("email")?.[1]).toMatchObject({ unique: true, sparse: true });
   });
 
-  it("has a TTL index for guest expiry", () => {
-    expect(findIndex("guestExpiresAt")?.[1]).toMatchObject({ expireAfterSeconds: 0 });
+  it("indexes guest expiry without TTL so cleanup can cascade", () => {
+    const guestIndex = findIndex("guestExpiresAt")?.[1];
+
+    expect(guestIndex).toMatchObject({ name: "guest_expiry" });
+    expect(guestIndex).not.toHaveProperty("expireAfterSeconds");
   });
 
   it("keeps guest display names unique", () => {
