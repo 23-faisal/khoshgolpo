@@ -26,6 +26,11 @@ export function rateLimit(
   windowMs: number,
   now: number = Date.now(),
 ): RateLimitResult {
+  // E2E runs many sign-ups from one IP; production keeps the normal limits.
+  if (process.env.RATE_LIMIT_DISABLED === "1") {
+    return { success: true, remaining: limit, resetAt: now + windowMs, retryAfterSeconds: 0 };
+  }
+
   const existing = buckets.get(key);
 
   if (!existing || existing.resetAt <= now) {

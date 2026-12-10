@@ -26,6 +26,7 @@ const env = {
   NEXT_PUBLIC_APP_URL: baseUrl,
   NEXT_PUBLIC_SOCKET_URL: socketUrl,
   CLIENT_ORIGIN: baseUrl,
+  RATE_LIMIT_DISABLED: "1",
 };
 
 function runNext(args) {

@@ -5,6 +5,7 @@ import { io as createClient, type Socket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   Conversation,
+  Group,
   Message,
   User,
   connectDatabase,
@@ -12,6 +13,7 @@ import {
   disconnectDatabase,
 } from "@khoshgolpo/shared/server";
 import type { MessageDTO, SocketAck } from "@khoshgolpo/shared";
+import { Types } from "mongoose";
 
 import { createApp, createSocketServer } from "./app.js";
 import { resetPresence } from "./presence.js";
@@ -35,7 +37,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
   port = (httpServer.address() as AddressInfo).port;
 
-  await Promise.all([User.init(), Conversation.init(), Message.init()]);
+  await Promise.all([User.init(), Conversation.init(), Message.init(), Group.init()]);
 }, 120_000);
 
 afterAll(async () => {
@@ -48,7 +50,12 @@ afterAll(async () => {
 beforeEach(async () => {
   resetPresence();
   resetSocketRateLimit();
-  await Promise.all([User.deleteMany({}), Conversation.deleteMany({}), Message.deleteMany({})]);
+  await Promise.all([
+    User.deleteMany({}),
+    Conversation.deleteMany({}),
+    Message.deleteMany({}),
+    Group.deleteMany({}),
+  ]);
 });
 
 afterEach(() => {
@@ -69,6 +76,35 @@ async function makeConversation(a: { _id: unknown }, b: { _id: unknown }) {
     directKey: [String(a._id), String(b._id)].sort().join(":"),
     members: [{ userId: a._id }, { userId: b._id }],
   });
+}
+
+async function makeGroupConversation(
+  owner: { _id: Types.ObjectId },
+  members: { _id: Types.ObjectId }[],
+) {
+  const group = await Group.create({
+    name: "Socket group",
+    visibility: "public",
+    ownerId: owner._id,
+    memberships: [owner, ...members].map((user, index) => ({
+      userId: user._id,
+      role: index === 0 ? "owner" : "member",
+    })),
+  });
+
+  const conversation = await Conversation.create({
+    type: "group",
+    groupId: group._id,
+    members: [owner, ...members].map((user, index) => ({
+      userId: user._id,
+      role: index === 0 ? "owner" : "member",
+    })),
+  });
+
+  group.conversationId = conversation._id;
+  await group.save();
+
+  return { group, conversation };
 }
 
 async function tokenFor(user: { _id: unknown; displayName: string }) {
@@ -333,6 +369,57 @@ describe("socket chat", () => {
     await expect(presenceEvent).resolves.toMatchObject({
       userId: bob._id.toString(),
       online: true,
+    });
+  });
+
+  it("delivers group messages to every member with sender names", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const charlie = await makeUser("Charlie");
+    const stranger = await makeUser("Stranger");
+    const { conversation } = await makeGroupConversation(alice, [bob, charlie]);
+
+    const [aliceSocket, bobSocket, charlieSocket, strangerSocket] = await Promise.all([
+      connect(await tokenFor(alice)),
+      connect(await tokenFor(bob)),
+      connect(await tokenFor(charlie)),
+      connect(await tokenFor(stranger)),
+    ]);
+
+    const bobEvent = waitFor<{ message: MessageDTO }>(bobSocket, "message:new");
+    const charlieEvent = waitFor<{ message: MessageDTO }>(charlieSocket, "message:new");
+
+    const ack = await sendMessage(aliceSocket, {
+      conversationId: conversation._id.toString(),
+      clientId: "group-1",
+      type: "text",
+      text: "hello group",
+    });
+
+    expect(ack.ok).toBe(true);
+    const [bobPayload, charliePayload] = await Promise.all([bobEvent, charlieEvent]);
+    expect(bobPayload.message.text).toBe("hello group");
+    expect(charliePayload.message.id).toBe(bobPayload.message.id);
+
+    const stored = await Conversation.findById(conversation._id).lean();
+    expect(stored?.lastMessage?.senderName).toBe("Alice");
+
+    const forbidden = await sendMessage(strangerSocket, {
+      conversationId: conversation._id.toString(),
+      clientId: "group-2",
+      type: "text",
+      text: "let me in",
+    });
+    expect(forbidden).toEqual({ ok: false, error: "FORBIDDEN" });
+
+    const readEvent = waitFor<{ userId: string; messageId: string }>(aliceSocket, "message:read");
+    await readMessages(bobSocket, {
+      conversationId: conversation._id.toString(),
+      messageId: bobPayload.message.id,
+    });
+    await expect(readEvent).resolves.toMatchObject({
+      userId: bob._id.toString(),
+      messageId: bobPayload.message.id,
     });
   });
 
