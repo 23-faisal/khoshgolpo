@@ -9,8 +9,9 @@
 
 FROM node:22-alpine
 
-ENV NODE_ENV=production \
-    NEXT_TELEMETRY_DISABLED=1 \
+# Keep NODE_ENV unset during install: Next.js, Tailwind, and TypeScript live in
+# devDependencies and are required for the production build below.
+ENV NEXT_TELEMETRY_DISABLED=1 \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH
@@ -29,7 +30,9 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
-RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter @khoshgolpo/web build
+RUN pnpm --filter @khoshgolpo/web build
+
+ENV NODE_ENV=production
 
 EXPOSE 3000
 

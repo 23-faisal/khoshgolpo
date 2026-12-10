@@ -151,6 +151,7 @@ Do not start Phase 4 until the owner approves Phase 3.
 - Invite links are stored per group with a unique token and optional expiry. Revoked and expired links remain visible to admins with a status label.
 - Google sign-in, Cloudinary, and Atlas still need manual verification with real credentials.
 - The single-container build uses a custom Next.js server (`apps/web/server.ts`) so Socket.io and Next share one port. The split deployment still uses `next start`.
+- The custom server binds to `0.0.0.0` on `PORT` (Render uses `10000`) and logs each boot step, so a 502 can be traced from the Render logs.
 - The Render keep-alive pings `/health` every 14 minutes to stay under the free tier's 15-minute idle limit. If the service is stopped manually, only an external cron can start it again.
 - Screenshots are still to be added.
 

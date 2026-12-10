@@ -235,6 +235,25 @@ docker run --env-file apps/web/.env.local -p 3000:3000 khoshgolpo
 
 Open <http://localhost:3000>. The container serves Next.js, the API routes, and Socket.io on port 3000.
 
+**Troubleshooting: 502 Bad Gateway on Render**
+
+The server now logs every boot step. Open **Render → Logs** and compare against this sequence:
+
+```text
+[server] listening on http://0.0.0.0:10000
+[server] connecting to MongoDB
+[server] MongoDB connected
+[server] Next.js ready
+[server] ready
+```
+
+- **No logs at all / build failed:** the service is probably connected to `main`. The deployment files live on `dev`, so set **Settings → Build & Deploy → Branch** to `dev`.
+- **`MONGODB_URI is required`:** add the variable under **Environment**.
+- **Stops after `connecting to MongoDB`:** Atlas is blocking Render. Add `0.0.0.0/0` in Atlas → **Network Access**. Also check the password and database name in the URI.
+- **Stops while loading Next.js:** the free build instance ran out of memory. Re-run the deploy; if it repeats, reduce the Next.js build workers or use a larger build instance.
+- **No `listening` line:** leave Render's **Docker Command** field empty so the Dockerfile `CMD` runs, and make sure the service type is **Web Service**, not Background Worker.
+- **502 only after a period of inactivity:** the free instance was asleep before the first request. The 14-minute self-ping normally prevents this; confirm `KEEP_ALIVE` is not `false` and `RENDER_EXTERNAL_URL` is present automatically.
+
 **3. Keep-alive (14-minute ping)**
 
 Render's free tier stops a service after 15 minutes without inbound traffic. The container automatically sends a request to its own `/health` endpoint every **14 minutes**:
