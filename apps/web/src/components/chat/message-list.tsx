@@ -18,6 +18,7 @@ export function MessageList({
   messages,
   currentUserId,
   otherUserId,
+  groupMemberCount,
   locale,
   hasNextPage,
   isFetchingNextPage,
@@ -31,6 +32,7 @@ export function MessageList({
   messages: MessageDTO[];
   currentUserId: string;
   otherUserId?: string;
+  groupMemberCount?: number;
   locale: string;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
@@ -54,6 +56,10 @@ export function MessageList({
   const lastOwnId = [...messages]
     .reverse()
     .find((message) => message.senderId === currentUserId)?.id;
+  const lastOwnMessage = messages.find((message) => message.id === lastOwnId);
+  const lastOwnSeenCount = lastOwnMessage
+    ? lastOwnMessage.readBy.filter((readerId) => readerId !== currentUserId).length
+    : 0;
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -145,10 +151,14 @@ export function MessageList({
                     own={message.senderId === currentUserId}
                     showAvatar={showAvatar}
                     seen={Boolean(
+                      !groupMemberCount &&
                       message.id === lastOwnId &&
                       otherUserId &&
                       message.readBy.includes(otherUserId),
                     )}
+                    seenCount={
+                      groupMemberCount && message.id === lastOwnId ? lastOwnSeenCount : undefined
+                    }
                     locale={locale}
                     currentUserId={currentUserId}
                     onReply={onReply}

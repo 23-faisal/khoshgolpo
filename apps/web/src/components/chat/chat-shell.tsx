@@ -13,11 +13,13 @@ import { cn } from "@/lib/utils";
 
 export function ChatShell({
   currentUser,
+  initialConversationId,
 }: {
   currentUser: { id: string; displayName: string; image?: string; isGuest: boolean };
+  initialConversationId?: string;
 }) {
   const t = useTranslations("chat");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialConversationId ?? null);
   const conversationsQuery = useConversationsQuery();
   const setActiveConversation = useChatStore((state) => state.setActiveConversation);
 

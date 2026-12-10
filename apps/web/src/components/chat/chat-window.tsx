@@ -2,11 +2,12 @@
 
 import type { ConversationDTO, MessageDTO } from "@khoshgolpo/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Loader2, Search, X } from "lucide-react";
+import { ArrowLeft, Info, Loader2, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { GroupInfoDialog } from "@/components/chat/group-info-dialog";
 import { MessageComposer } from "@/components/chat/message-composer";
 import { MessageList } from "@/components/chat/message-list";
 import { UserAvatar } from "@/components/chat/user-avatar";
@@ -33,6 +34,8 @@ export function ChatWindow({
   const queryClient = useQueryClient();
 
   const otherUser = conversation.otherUser;
+  const group = conversation.group;
+  const isGroup = conversation.type === "group";
   const onlineUserIds = useChatStore((state) => state.onlineUserIds);
   const typingRecord = useChatStore((state) => state.typingByConversation[conversation.id]);
   const typing = typingRecord ?? EMPTY_TYPING;
@@ -43,6 +46,7 @@ export function ChatWindow({
   const [actionError, setActionError] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [infoOpen, setInfoOpen] = useState(false);
   const debouncedSearch = useDebouncedValue(searchTerm, 300);
   const searchQuery = useMessageSearchQuery(conversation.id, debouncedSearch);
 
@@ -122,12 +126,14 @@ export function ChatWindow({
     });
   }
 
-  const title = otherUser?.displayName ?? t("title");
-  const subtitle = online
-    ? t("online")
-    : otherUser?.lastSeen
-      ? t("lastSeen", { time: formatLastSeen(otherUser.lastSeen, locale) })
-      : t("offline");
+  const title = isGroup ? (group?.name ?? t("groups")) : (otherUser?.displayName ?? t("title"));
+  const subtitle = isGroup
+    ? t("memberCount", { count: group?.memberCount ?? 0 })
+    : online
+      ? t("online")
+      : otherUser?.lastSeen
+        ? t("lastSeen", { time: formatLastSeen(otherUser.lastSeen, locale) })
+        : t("offline");
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -149,6 +155,19 @@ export function ChatWindow({
           <p className="truncate text-sm font-semibold">{title}</p>
           <p className="text-muted-foreground truncate text-xs">{subtitle}</p>
         </div>
+
+        {isGroup && group ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("groupInfo")}
+            title={t("groupInfo")}
+            onClick={() => setInfoOpen(true)}
+          >
+            <Info />
+          </Button>
+        ) : null}
 
         <Button
           type="button"
@@ -240,6 +259,7 @@ export function ChatWindow({
           messages={messages}
           currentUserId={currentUser.id}
           otherUserId={otherUser?.id}
+          groupMemberCount={isGroup ? group?.memberCount : undefined}
           locale={locale}
           hasNextPage={Boolean(messagesQuery.hasNextPage)}
           isFetchingNextPage={messagesQuery.isFetchingNextPage}
@@ -272,6 +292,19 @@ export function ChatWindow({
         onCancelReply={() => setReplyTo(null)}
         onCancelEdit={() => setEditing(null)}
       />
+
+      {isGroup && group ? (
+        <GroupInfoDialog
+          groupId={group.id}
+          open={infoOpen}
+          onClose={() => setInfoOpen(false)}
+          currentUserId={currentUser.id}
+          onLeft={() => {
+            setInfoOpen(false);
+            onBack();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

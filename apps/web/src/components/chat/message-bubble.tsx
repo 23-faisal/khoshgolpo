@@ -17,6 +17,7 @@ export function MessageBubble({
   own,
   showAvatar,
   seen,
+  seenCount,
   locale,
   currentUserId,
   onReply,
@@ -28,6 +29,7 @@ export function MessageBubble({
   own: boolean;
   showAvatar: boolean;
   seen: boolean;
+  seenCount?: number;
   locale: string;
   currentUserId: string;
   onReply: (message: MessageDTO) => void;
@@ -139,10 +141,10 @@ export function MessageBubble({
             {message.editedAt && !deleted ? ` · ${t("edited")}` : ""}
           </span>
 
-          {seen && own && !deleted ? (
+          {own && !deleted && (seen || (seenCount ?? 0) > 0) ? (
             <span className="text-muted-foreground flex items-center gap-0.5 text-[11px]">
               <CheckCheck className="size-3" />
-              {t("seen")}
+              {seenCount && seenCount > 0 ? t("seenBy", { count: seenCount }) : t("seen")}
             </span>
           ) : null}
 
