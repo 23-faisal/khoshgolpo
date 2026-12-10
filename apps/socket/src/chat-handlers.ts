@@ -160,6 +160,7 @@ export function registerChatHandlers(server: ChatServer, socket: ChatSocket): vo
               lastMessage: {
                 messageId: message._id,
                 senderId: user.id,
+                senderName: user.displayName,
                 type: message.type,
                 text: previewText(text),
                 createdAt: message.createdAt,

@@ -150,6 +150,7 @@ export function applyNewMessageToConversations(
     lastMessage: {
       id: message.id,
       senderId: message.senderId,
+      senderName: message.senderName,
       type: message.type,
       text: message.text,
       createdAt: message.createdAt,
@@ -183,6 +184,7 @@ export function applyMessageUpdateToConversations(
         lastMessage: {
           id: message.id,
           senderId: message.senderId,
+          senderName: message.senderName,
           type: message.type,
           text: message.text,
           createdAt: message.createdAt,

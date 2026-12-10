@@ -2,7 +2,11 @@ import { Conversation, Message, User } from "@khoshgolpo/shared/server";
 import type { ConversationDTO } from "@khoshgolpo/shared";
 import mongoose from "mongoose";
 import type { Types as MongooseTypes } from "mongoose";
-import { directKeyFor, type LeanConversation } from "@khoshgolpo/shared/server";
+import {
+  conversationPopulateOptions,
+  directKeyFor,
+  type LeanConversation,
+} from "@khoshgolpo/shared/server";
 import { serializeConversation } from "@khoshgolpo/shared/server";
 
 import { connectDB } from "@/lib/db";
@@ -49,7 +53,7 @@ export async function createDirectConversation(
   if (!conversation) return null;
 
   const populated = await Conversation.findById(conversation._id)
-    .populate("members.userId", MEMBER_FIELDS)
+    .populate(conversationPopulateOptions())
     .lean();
 
   if (!populated) return null;
@@ -68,7 +72,7 @@ export async function listConversations(userId: string): Promise<ConversationDTO
   const conversations = await Conversation.find({ "members.userId": userId })
     .sort({ updatedAt: -1 })
     .limit(50)
-    .populate("members.userId", MEMBER_FIELDS)
+    .populate(conversationPopulateOptions())
     .lean();
 
   if (conversations.length === 0) return [];
@@ -107,7 +111,7 @@ export async function getConversationForUser(
     _id: conversationId,
     "members.userId": userId,
   })
-    .populate("members.userId", MEMBER_FIELDS)
+    .populate(conversationPopulateOptions())
     .lean();
 
   if (!conversation) return null;
