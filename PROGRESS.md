@@ -107,6 +107,7 @@ Housekeeping:
 - Guest cleanup cascades conversations and messages.
 - `apps/socket` runs on the same in-memory MongoDB during e2e.
 - README, `PROGRESS.md`, and both `.env.example` files are up to date for Phase 3.
+- Deployment prep: root `netlify.toml` for the Next.js app and `apps/socket/Dockerfile` for the long-running Socket.io server. Netlify cannot host the socket process; the README documents the split deployment (Netlify + Render/Railway/Fly).
 
 ## Verification
 

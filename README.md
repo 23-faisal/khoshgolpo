@@ -192,6 +192,115 @@ pnpm test:e2e
 - The e2e suite builds the app, starts Next and the socket server against one in-memory MongoDB, and runs Chromium against `http://127.0.0.1:3100`.
 - First-time Playwright setup: `pnpm --filter @khoshgolpo/web exec playwright install chromium`
 
+## Deployment
+
+The app has two deployable pieces:
+
+| Piece         | What it is                              | Where to host                                             |
+| ------------- | --------------------------------------- | --------------------------------------------------------- |
+| `apps/web`    | Next.js app, API routes, auth           | **Netlify**                                               |
+| `apps/socket` | Long-running Express + Socket.io server | **Render / Railway / Fly.io** (anything that runs Docker) |
+
+Netlify's platform is serverless, so it cannot keep a Socket.io server alive. The web app still works without it for browsing, but realtime chat needs the socket server running somewhere with a persistent process.
+
+### 1. Database
+
+Before deploying either piece:
+
+1. In MongoDB Atlas, add `0.0.0.0/0` under **Network Access** (or the egress IPs of your hosts).
+2. Keep the database user's read/write permissions.
+3. Use the same `MONGODB_URI` (with `/khoshgolpo`) in both services.
+
+### 2. Deploy the socket server first
+
+The socket server must exist before the web app is built, because its public URL is compiled into the browser bundle through `NEXT_PUBLIC_SOCKET_URL`.
+
+**Render (Docker):**
+
+1. **New → Web Service**, connect this repository.
+2. Runtime: **Docker**.
+3. Dockerfile path: `apps/socket/Dockerfile`.
+4. Docker build context: `.` (repository root).
+5. Health check path: `/health`.
+6. Add environment variables:
+
+   ```env
+   MONGODB_URI=mongodb+srv://...
+   SOCKET_TOKEN_SECRET=<same value as the web app>
+   AUTH_SECRET=<same value as the web app>
+   CLIENT_ORIGIN=https://<your-site>.netlify.app
+   CLOUDINARY_CLOUD_NAME=<your cloud name>
+   ```
+
+7. Deploy, then copy the public URL, for example `https://khoshgolpo-socket.onrender.com`.
+
+**Railway / Fly.io** work the same way: point them at `apps/socket/Dockerfile` with the repository root as build context and set the same variables. The app reads `PORT` from the platform automatically.
+
+**Local Docker check:**
+
+```bash
+docker build -f apps/socket/Dockerfile -t khoshgolpo-socket .
+docker run --env-file apps/socket/.env -p 4000:4000 khoshgolpo-socket
+```
+
+> Free instances on some hosts sleep after inactivity. The first socket connection after a sleep can take a few seconds; the client reconnects automatically.
+
+### 3. Deploy the web app to Netlify
+
+1. Push the repository to GitHub.
+2. In Netlify: **Add new project → Import an existing project** and pick the repo.
+3. Netlify reads `netlify.toml` from the repository root:
+   - **Base directory:** leave empty (repository root)
+   - **Package directory:** `apps/web` (Netlify usually sets this automatically; verify under **Project configuration → Build & deploy → Build settings**)
+   - **Build command:** `pnpm --filter @khoshgolpo/web build`
+   - **Publish directory:** `apps/web/.next`
+4. Add these environment variables under **Project configuration → Environment variables**:
+
+   | Variable                  | Value                                                   |
+   | ------------------------- | ------------------------------------------------------- |
+   | `MONGODB_URI`             | Same Atlas string as the socket server                  |
+   | `AUTH_SECRET`             | `openssl rand -base64 32`                               |
+   | `AUTH_URL`                | `https://<your-site>.netlify.app`                       |
+   | `AUTH_TRUST_HOST`         | `true`                                                  |
+   | `NEXT_PUBLIC_APP_URL`     | `https://<your-site>.netlify.app`                       |
+   | `NEXT_PUBLIC_SOCKET_URL`  | `https://<your-socket-host>` (https, no trailing slash) |
+   | `SOCKET_TOKEN_SECRET`     | Same value as the socket server                         |
+   | `CLOUDINARY_CLOUD_NAME`   | Cloudinary cloud name                                   |
+   | `CLOUDINARY_API_KEY`      | Cloudinary API key                                      |
+   | `CLOUDINARY_API_SECRET`   | Cloudinary API secret                                   |
+   | `CRON_SECRET`             | Random string for the guest cleanup endpoint            |
+   | `AUTH_GOOGLE_ID`          | Optional — Google OAuth client ID                       |
+   | `AUTH_GOOGLE_SECRET`      | Optional — Google OAuth client secret                   |
+   | `LIVEKIT_API_KEY`         | Phase 4 — LiveKit key                                   |
+   | `LIVEKIT_API_SECRET`      | Phase 4 — LiveKit secret                                |
+   | `NEXT_PUBLIC_LIVEKIT_URL` | Phase 4 — `wss://<project>.livekit.cloud`               |
+
+   `NEXT_PUBLIC_*` values are baked in at build time; change them and redeploy.
+
+5. Deploy. Then update:
+   - `CLIENT_ORIGIN` on the socket host to the final `https://<your-site>.netlify.app` URL, and redeploy it.
+   - Google OAuth **Authorized JavaScript origins** to `https://<your-site>.netlify.app`.
+   - Google OAuth **Authorized redirect URIs** to `https://<your-site>.netlify.app/api/auth/callback/google`.
+
+6. Custom domain: add it in Netlify, then update `AUTH_URL`, `NEXT_PUBLIC_APP_URL`, the socket's `CLIENT_ORIGIN`, and the Google redirect URLs to the custom domain.
+
+### 4. Guest cleanup (production)
+
+The guest cleanup endpoint is `GET /api/internal/cleanup-guests` and requires `Authorization: Bearer <CRON_SECRET>`. Schedule a daily call with any free cron service (for example cron-job.org):
+
+```text
+URL:    https://<your-site>.netlify.app/api/internal/cleanup-guests
+Method: GET
+Header: Authorization: Bearer <CRON_SECRET>
+```
+
+### Deployment notes
+
+- The web app uses the signed direct-to-Cloudinary upload flow, so Netlify's serverless body-size limit does not affect image or voice uploads.
+- Rate limiting and presence are in memory. They are per socket instance, not shared across instances — run **one** socket instance on the free tier.
+- Netlify deploy previews have different URLs from production. The socket server's `CLIENT_ORIGIN` allows only one origin, so realtime features work on the main site URL, not on preview URLs.
+- On Netlify, keep the repository root as the base directory. Setting the base to `apps/web` breaks pnpm workspace installs because the lockfile lives at the root.
+
 ## Data model
 
 `users`:

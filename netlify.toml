@@ -1,0 +1,28 @@
+# Netlify configuration for the Next.js web app.
+#
+# The Socket.io server (apps/socket) is a long-running process and cannot run on
+# Netlify's serverless platform. Deploy it separately with apps/socket/Dockerfile
+# (Render, Railway, Fly.io, etc.) and point NEXT_PUBLIC_SOCKET_URL at it.
+#
+# Netlify setup:
+#   1. Import the repository and pick the site at apps/web.
+#   2. Leave the base directory empty (repository root) so pnpm uses pnpm-lock.yaml.
+#   3. Set the package directory to apps/web if Netlify did not auto-detect it.
+#   4. Add the environment variables listed in README.md before the first deploy.
+
+[build]
+  command = "pnpm --filter @khoshgolpo/web build"
+  publish = "apps/web/.next"
+  # Skip web rebuilds for changes that cannot affect the web app.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- apps/web packages/shared package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json netlify.toml"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
