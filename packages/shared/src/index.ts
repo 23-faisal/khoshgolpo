@@ -2,6 +2,8 @@ export * from "./constants";
 export * from "./sanitize";
 export * from "./schemas/auth";
 export * from "./schemas/chat";
+export * from "./schemas/group";
 export * from "./types/user";
 export * from "./types/chat";
+export * from "./types/group";
 export * from "./types/socket";

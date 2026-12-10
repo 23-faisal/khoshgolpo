@@ -21,6 +21,7 @@ const lastMessageSchema = new Schema(
   {
     messageId: { type: Schema.Types.ObjectId, ref: "Message" },
     senderId: { type: Schema.Types.ObjectId, ref: "User" },
+    senderName: { type: String, default: "" },
     type: { type: String, enum: ["text", "image", "voice"] },
     text: { type: String, default: "" },
     createdAt: { type: Date },

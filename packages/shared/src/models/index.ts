@@ -5,4 +5,5 @@ export {
   type ConversationDocument,
   type ConversationRecord,
 } from "./conversation";
+export { Group, type GroupDocument, type GroupRecord } from "./group";
 export { Message, type MessageDocument, type MessageRecord } from "./message";

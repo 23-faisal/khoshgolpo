@@ -43,9 +43,18 @@ export interface MessageDTO {
 export interface ConversationLastMessage {
   id: string;
   senderId: string;
+  senderName?: string;
   type: "text" | "image" | "voice";
   text: string;
   createdAt: string;
+}
+
+export interface ConversationGroupSummary {
+  id: string;
+  name: string;
+  description: string;
+  visibility: "public" | "private";
+  memberCount: number;
 }
 
 export interface ConversationDTO {
@@ -53,6 +62,7 @@ export interface ConversationDTO {
   type: "direct" | "group";
   members: ChatUserSummary[];
   otherUser?: ChatUserSummary;
+  group?: ConversationGroupSummary;
   lastMessage?: ConversationLastMessage;
   unreadCount: number;
   updatedAt: string;

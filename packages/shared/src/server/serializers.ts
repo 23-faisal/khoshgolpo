@@ -6,6 +6,8 @@ import type {
   MessageReaction,
   MessageReplyPreview,
 } from "../types/chat";
+import type { GroupDTO, GroupInviteDTO, GroupMemberDTO, GroupSummary } from "../types/group";
+import type { GroupRole } from "../types/user";
 
 interface ObjectIdLike {
   toString(): string;
@@ -17,6 +19,34 @@ export interface LeanUser {
   image?: string | null;
   isGuest?: boolean;
   lastSeen?: Date | string | null;
+}
+
+export interface LeanGroupMembership {
+  userId: ObjectIdLike | LeanUser;
+  role?: GroupRole;
+  joinedAt?: Date | string | null;
+}
+
+export interface LeanGroupInvite {
+  _id?: ObjectIdLike;
+  token?: string;
+  createdBy?: ObjectIdLike | LeanUser;
+  createdAt?: Date | string | null;
+  expiresAt?: Date | string | null;
+  revokedAt?: Date | string | null;
+}
+
+export interface LeanGroup {
+  _id: ObjectIdLike;
+  name?: string | null;
+  description?: string | null;
+  visibility?: "public" | "private" | null;
+  ownerId?: ObjectIdLike | LeanUser | null;
+  memberships?: LeanGroupMembership[] | null;
+  inviteLinks?: LeanGroupInvite[] | null;
+  conversationId?: ObjectIdLike | null;
+  updatedAt?: Date | string | null;
+  createdAt?: Date | string | null;
 }
 
 export interface LeanMessage {
@@ -45,10 +75,12 @@ export interface LeanConversation {
   lastMessage?: {
     messageId?: ObjectIdLike | null;
     senderId?: ObjectIdLike | null;
+    senderName?: string | null;
     type?: "text" | "image" | "voice" | null;
     text?: string | null;
     createdAt?: Date | null;
   } | null;
+  groupId?: ObjectIdLike | LeanGroup | null;
   updatedAt?: Date;
   createdAt?: Date;
 }
@@ -150,12 +182,80 @@ export function serializeLastMessage(
   return {
     id: last.messageId.toString(),
     senderId: last.senderId?.toString() ?? "",
+    senderName: last.senderName || undefined,
     type: last.type ?? "text",
     text: last.text ?? "",
     createdAt: (last.createdAt instanceof Date
       ? last.createdAt
       : new Date(last.createdAt)
     ).toISOString(),
+  };
+}
+
+export function isLeanGroup(value: ObjectIdLike | LeanGroup): value is LeanGroup {
+  return typeof (value as LeanGroup)._id !== "undefined" && "memberships" in (value as LeanGroup);
+}
+
+export function serializeGroupSummary(group: LeanGroup): GroupSummary {
+  const memberships = group.memberships ?? [];
+
+  return {
+    id: group._id.toString(),
+    name: group.name ?? "",
+    description: group.description ?? "",
+    visibility: group.visibility ?? "private",
+    memberCount: memberships.length,
+    ownerId: group.ownerId ? idOf(group.ownerId) : "",
+    conversationId: group.conversationId ? group.conversationId.toString() : "",
+    updatedAt: iso(group.updatedAt ?? group.createdAt) ?? new Date(0).toISOString(),
+  };
+}
+
+export function serializeGroup(
+  group: LeanGroup,
+  myRole: GroupRole,
+  includeInvites: boolean,
+): GroupDTO {
+  const members = (group.memberships ?? [])
+    .map((membership): GroupMemberDTO | undefined => {
+      if (!isLeanUser(membership.userId)) return undefined;
+
+      return {
+        ...serializeChatUser(membership.userId),
+        role: membership.role ?? "member",
+        joinedAt: iso(membership.joinedAt) ?? new Date(0).toISOString(),
+      };
+    })
+    .filter((member): member is GroupMemberDTO => Boolean(member));
+
+  const now = Date.now();
+  const inviteLinks: GroupInviteDTO[] | undefined = includeInvites
+    ? (group.inviteLinks ?? []).flatMap((invite) => {
+        if (!invite._id || !invite.token) return [];
+
+        const expiresAt = iso(invite.expiresAt);
+        const revokedAt = iso(invite.revokedAt);
+        const active = !revokedAt && (!expiresAt || new Date(expiresAt).getTime() > now);
+
+        return [
+          {
+            id: invite._id.toString(),
+            token: invite.token,
+            createdBy: invite.createdBy ? idOf(invite.createdBy) : "",
+            createdAt: iso(invite.createdAt) ?? new Date(0).toISOString(),
+            expiresAt,
+            revokedAt,
+            active,
+          },
+        ];
+      })
+    : undefined;
+
+  return {
+    ...serializeGroupSummary(group),
+    members,
+    myRole,
+    inviteLinks,
   };
 }
 
@@ -173,6 +273,17 @@ export function serializeConversation(
     })
     .filter((member): member is ChatUserSummary => Boolean(member));
 
+  const group =
+    conversation.groupId && isLeanGroup(conversation.groupId)
+      ? {
+          id: conversation.groupId._id.toString(),
+          name: conversation.groupId.name ?? "",
+          description: conversation.groupId.description ?? "",
+          visibility: conversation.groupId.visibility ?? ("private" as const),
+          memberCount: conversation.groupId.memberships?.length ?? 0,
+        }
+      : undefined;
+
   return {
     id: conversation._id.toString(),
     type: conversation.type,
@@ -181,6 +292,7 @@ export function serializeConversation(
       conversation.type === "direct"
         ? members.find((member) => member.id !== currentUserId)
         : undefined,
+    group,
     lastMessage: serializeLastMessage(conversation),
     unreadCount,
     updatedAt: (conversation.updatedAt ?? conversation.createdAt ?? new Date()).toISOString(),
