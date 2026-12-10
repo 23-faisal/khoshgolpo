@@ -3,6 +3,8 @@
 import type { ClientToServerEvents, ServerToClientEvents } from "@khoshgolpo/shared";
 import { io, type Socket } from "socket.io-client";
 
+import { resolveSocketUrl } from "@/lib/chat/socket-url";
+
 export type ChatSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 let socket: ChatSocket | null = null;
@@ -21,7 +23,12 @@ async function fetchToken(): Promise<string | null> {
 export function getChatSocket(): ChatSocket {
   if (socket) return socket;
 
-  const url = process.env.NEXT_PUBLIC_SOCKET_URL ?? "http://localhost:4000";
+  const url = resolveSocketUrl(
+    process.env.NEXT_PUBLIC_SOCKET_URL,
+    typeof window === "undefined"
+      ? undefined
+      : { origin: window.location.origin, hostname: window.location.hostname },
+  );
 
   socket = io(url, {
     autoConnect: false,

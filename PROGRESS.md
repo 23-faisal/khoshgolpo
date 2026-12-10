@@ -107,7 +107,7 @@ Housekeeping:
 - Guest cleanup cascades conversations and messages.
 - `apps/socket` runs on the same in-memory MongoDB during e2e.
 - README, `PROGRESS.md`, and both `.env.example` files are up to date for Phase 3.
-- Deployment prep: root `netlify.toml` for the Next.js app and `apps/socket/Dockerfile` for the long-running Socket.io server. Netlify cannot host the socket process; the README documents the split deployment (Netlify + Render/Railway/Fly).
+- Deployment prep: root `Dockerfile` + `render.yaml` run Next.js and Socket.io in a single container for Render, with a self-ping to `/health` every 14 minutes so the free instance stays awake. A root `netlify.toml` and `apps/socket/Dockerfile` remain for the optional split deployment.
 
 ## Verification
 
@@ -116,9 +116,10 @@ All commands passed on 2026-12-10:
 ```text
 pnpm lint        # pass
 pnpm typecheck   # pass
-pnpm test        # 83 tests passed (shared 26, web 47, socket 10)
+pnpm test        # 92 tests passed (shared 26, web 56, socket 10)
 pnpm test:e2e    # 10 Playwright tests passed
 pnpm format:check # pass
+pnpm build       # Next.js production build passed
 ```
 
 E2E covers landing/locale switch, protected redirect, register → sign out → sign in, guest sign-in, password mismatch, two-user realtime chat with typing, the guest voice-note restriction, group creation with an invite link, joining and chatting as an invited member, public-group discovery and joining, and the guest group-creation restriction.
@@ -149,6 +150,8 @@ Do not start Phase 4 until the owner approves Phase 3.
 - Group membership changes update the mirrored conversation immediately. A removed user’s already-open client is not pushed a removal event; their next send is rejected and a reload removes the conversation.
 - Invite links are stored per group with a unique token and optional expiry. Revoked and expired links remain visible to admins with a status label.
 - Google sign-in, Cloudinary, and Atlas still need manual verification with real credentials.
+- The single-container build uses a custom Next.js server (`apps/web/server.ts`) so Socket.io and Next share one port. The split deployment still uses `next start`.
+- The Render keep-alive pings `/health` every 14 minutes to stay under the free tier's 15-minute idle limit. If the service is stopped manually, only an external cron can start it again.
 - Screenshots are still to be added.
 
 ## Manual test checklist for Phase 3

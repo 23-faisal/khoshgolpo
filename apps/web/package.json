@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "start:server": "tsx server.ts",
     "lint": "eslint src e2e scripts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -41,6 +42,7 @@
     "mongodb-memory-server": "^11.4.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }
