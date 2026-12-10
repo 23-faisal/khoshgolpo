@@ -1,12 +1,12 @@
 # Khoshgolpo progress
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ## Current phase
 
-**Phase 2 — 1:1 chat: complete. Waiting for owner review before Phase 3.**
+**Phase 3 — group chat: complete. Waiting for owner review before Phase 4.**
 
-Phase 1 (foundation and auth) was reviewed and approved earlier.
+Phase 1 (foundation and auth) and Phase 2 (1:1 chat) were reviewed and approved earlier.
 
 ## Done
 
@@ -59,36 +59,80 @@ Web client:
 - Responsive two-pane layout with a mobile back button.
 - English and Bangla strings for all new UI.
 
+### Phase 3 — group chat
+
+Shared package:
+
+- `Group` model with `name`, `description`, `visibility`, `ownerId`, canonical `memberships`, `inviteLinks`, and `conversationId`.
+- Indexes for group membership lookup, public discovery, unique invite tokens, and group text search.
+- Group constants (`MAX_GROUP_MEMBERS = 100`, name/description limits, discovery page size).
+- Group Zod schemas: create/update, member add, role update, ownership transfer, invite creation, invite token, and discovery.
+- Group DTOs and serializers for group details, summaries, members, invites, invite previews, and discoverable groups.
+- Conversation DTOs now include a group summary and `lastMessage.senderName`.
+- `conversationPopulateOptions()` populates the group with its memberships.
+
+Web API:
+
+- `GET/POST /api/groups` — list the current user's groups and create a group with its conversation.
+- `GET /api/groups/discover` — public group search with membership flags.
+- `GET/PATCH/DELETE /api/groups/[id]` — group details, owner settings, owner deletion.
+- `POST /api/groups/[id]/join` — public join, including guests.
+- `POST /api/groups/[id]/leave` — member leave; owners must transfer first, and a sole owner deletes the group and its data.
+- `POST/DELETE/PATCH /api/groups/[id]/members/[userId]` — add, remove, and promote/demote members.
+- `POST /api/groups/[id]/transfer` — ownership transfer; the previous owner becomes an admin.
+- `GET/POST /api/groups/[id]/invites` and `DELETE /api/groups/[id]/invites/[inviteId]` — create and revoke expiring invite links.
+- `GET/POST /api/invites/[token]` — invite preview and join.
+- Server-enforced role hierarchy, guest rules, conversation mirroring, and the 100-member limit on every join path.
+- Safe `next` redirect support through sign-in/sign-up/guest/Google so invite links survive authentication.
+
+Socket server:
+
+- Group messages deliver through the existing membership-based per-user fan-out.
+- `lastMessage.senderName` is now stored for group conversation previews.
+- Group delivery, non-member rejection, and group read receipts are covered by tests.
+
+Web client:
+
+- Group API client, TanStack Query hooks, and cache invalidation for group details, discovery, conversations, and invites.
+- Create-group dialog with public/private visibility.
+- Discover-public-groups dialog with search and join.
+- Group info dialog with member list, add/remove, promote/demote, ownership transfer, leave/delete, group settings, invite creation/revocation/copy, and status labels.
+- Group headers, group conversation previews with sender names, and “Read by N” receipts for own group messages.
+- Invite landing page (`/[locale]/join/[token]`) with preview, status handling, guest rules, and join/open actions.
+- Group creation is disabled for guests; public discovery remains available.
+- English and Bangla strings for all new group UI.
+
 Housekeeping:
 
-- Guest cleanup now cascades conversations and messages.
+- Guest cleanup cascades conversations and messages.
 - `apps/socket` runs on the same in-memory MongoDB during e2e.
-- README, `PROGRESS.md`, and both `.env.example` files updated for Phase 2.
+- README, `PROGRESS.md`, and both `.env.example` files are up to date for Phase 3.
 
 ## Verification
 
-All commands passed on 2026-12-09:
+All commands passed on 2026-12-10:
 
 ```text
-pnpm lint       # pass
-pnpm typecheck  # pass
-pnpm test       # 68 tests passed (shared 20, web 39, socket 9)
-pnpm test:e2e   # 7 Playwright tests passed
+pnpm lint        # pass
+pnpm typecheck   # pass
+pnpm test        # 83 tests passed (shared 26, web 47, socket 10)
+pnpm test:e2e    # 10 Playwright tests passed
+pnpm format:check # pass
 ```
 
-E2E covers landing/locale switch, protected redirect, register → sign out → sign in, guest sign-in, password mismatch, two-user realtime chat with typing, and the guest voice-note restriction.
+E2E covers landing/locale switch, protected redirect, register → sign out → sign in, guest sign-in, password mismatch, two-user realtime chat with typing, the guest voice-note restriction, group creation with an invite link, joining and chatting as an invited member, public-group discovery and joining, and the guest group-creation restriction.
 
 ## Next
 
-Phase 3 — group chat:
+Phase 4 — 1:1 calls:
 
-- create group, owner/admin/member roles, ownership transfer,
-- invite links (revocable, optional expiry), public/private visibility,
-- member management and the 100-member server-side limit,
-- group conversations with all Phase 2 chat features,
-- role-based socket authorization and tests.
+- LiveKit token API with conversation-scoped room permissions,
+- ringing from direct chats and incoming-call UI,
+- audio/video modes, mute/camera toggles, screen sharing, join/leave,
+- in-call chat and call logs,
+- fake-media Playwright coverage for join/leave only.
 
-Do not start Phase 3 until the owner approves Phase 2.
+Do not start Phase 4 until the owner approves Phase 3.
 
 ## Known issues and notes
 
@@ -97,27 +141,29 @@ Do not start Phase 3 until the owner approves Phase 2.
 - Message search uses the MongoDB text index, which stems mainly English words. Bangla search works for exact-ish terms but is not stemmed.
 - Search-result jump loads older pages (up to 15 extra pages) until the message is in view; very old results may not be reachable without more scrolling.
 - Sends are optimistic. A failed send is removed and shows an error banner; there is no offline queue or automatic retry.
-- Guests can chat and send images but cannot send voice notes (blocked in both the signature route and the socket handler).
+- Guests can chat in 1:1 and public groups and send images, but cannot create groups, join private groups, or send voice notes (blocked server-side).
 - Guests and their data are removed only when `GET /api/internal/cleanup-guests` runs. Wire a daily Vercel cron (or similar) before deployment; a TTL index was removed because database TTL deletes would orphan conversations and messages.
 - Deleted messages keep their sender and timestamp and render as “message deleted”.
-- Read receipts are stored as `readBy` arrays. That is fine at this scale; group chat may need a different shape.
+- Group read receipts use the existing `readBy` arrays and render a “Read by N” count. This is fine at the 100-member limit but is not optimized for very large groups.
+- Group membership changes update the mirrored conversation immediately. A removed user’s already-open client is not pushed a removal event; their next send is rejected and a reload removes the conversation.
+- Invite links are stored per group with a unique token and optional expiry. Revoked and expired links remain visible to admins with a status label.
 - Google sign-in, Cloudinary, and Atlas still need manual verification with real credentials.
 - Screenshots are still to be added.
 
-## Manual test checklist for Phase 2
+## Manual test checklist for Phase 3
 
 1. Copy both `.env.example` files and fill in `MONGODB_URI`, `AUTH_SECRET`, `SOCKET_TOKEN_SECRET` (same value in both), and the three Cloudinary variables. Optionally add Google OAuth.
 2. `pnpm dev`, then open <http://localhost:3000>.
-3. Register two users in two browser profiles, then search for each other by name and by email.
-4. Start a chat and verify: text send/receive in both windows, typing indicator, online presence, and unread badge on the inactive window.
-5. Send an image (under 5 MB) and a voice note (under 2 MB, non-guest); verify upload, playback, and duration.
-6. Add an emoji reaction, reply to a message, edit a text message, and delete a message. Confirm “message deleted” appears on both sides and the list preview updates.
-7. Confirm read receipts appear on the sender's last message when the other user opens the chat.
-8. Send more than 30 messages, scroll up, and confirm older pages load without jumping; use “jump to latest”.
-9. Search inside the chat, click a result, and confirm the message is highlighted in view.
-10. Sign in as a guest and confirm chat and image upload work while the voice button is disabled.
-11. Repeat on a narrow mobile viewport, in dark mode, and in Bangla.
-12. Optional: temporarily set `guestExpiresAt` in Atlas to the past and call `GET /api/internal/cleanup-guests`; confirm the guest's conversations and messages are removed.
+3. Register two full accounts and one guest in separate browser profiles.
+4. As a full account, create a private group with a name and description. Confirm the group conversation opens and the header shows the member count.
+5. Open group info, add the second full account by searching for them, promote them to admin, and confirm both members see the updated list.
+6. Create an invite link with each expiry option, copy it, open it in the second account, preview the group, join, and send a group message. Confirm both windows see it and the sender name appears in the preview.
+7. Sign in as the guest, open Discover groups, join a public group, and send a message. Confirm the guest cannot create a group and cannot join a private invite.
+8. In group info, revoke an invite link and confirm the invite page reports it as revoked. Create a one-day invite and confirm its expiry label.
+9. As the owner, transfer ownership; confirm the old owner becomes an admin and the new owner can change settings. Try leaving as the owner with other members and confirm the transfer warning.
+10. As the last owner, leave the group and confirm the group and its messages are deleted. Confirm a full-account member can leave normally.
+11. Verify reactions, replies, edit/delete, image/voice messages, typing, presence, search, read receipts, and infinite scroll inside the group.
+12. Repeat on a narrow mobile viewport, in dark mode, and in Bangla.
 
 ## Commands
 

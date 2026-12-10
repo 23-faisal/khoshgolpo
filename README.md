@@ -2,7 +2,7 @@
 
 A realtime chat and audio/video calling web app for 1:1 and group conversations, built with a free-tier-friendly stack. Khoshgolpo is a portfolio project targeting 1,000–2,000 users, primarily in Bangladesh.
 
-> **Status:** Phase 2 (1:1 chat) is complete. Groups and calls are coming in later phases.
+> **Status:** Phase 3 (group chat) is complete. Calls are coming in Phase 4.
 
 ## Tech stack
 
@@ -49,7 +49,7 @@ flowchart LR
   style L stroke-dasharray: 5 5
 ```
 
-LiveKit is planned for a later phase. In Phase 2, the web app talks to MongoDB, Cloudinary (signed uploads), and the Socket.io server.
+LiveKit is planned for a later phase. Through Phase 3, the web app talks to MongoDB, Cloudinary (signed uploads), and the Socket.io server.
 
 ## Prerequisites
 
@@ -134,7 +134,7 @@ If Google credentials are absent, the app still works with email/password and gu
 
 - **Email/password** — registration validates with Zod, hashes passwords with bcrypt (12 rounds), and signs the user in.
 - **Google** — users are upserted by email into MongoDB on first sign-in; JWT sessions carry the Mongo user id.
-- **Guest** — creates a user named like `Guest-4821` with a one-time login token and a 7-day expiry. Guests can chat but cannot create groups or send voice notes in later phases.
+- **Guest** — creates a user named like `Guest-4821` with a one-time login token and a 7-day expiry. Guests can chat in 1:1 and public groups, but cannot create groups or send voice notes.
 - **Protected routes** — `/chat` is guarded by the Auth.js proxy and by a server-side `requireUser()` check that verifies the user still exists in MongoDB.
 - **Guest cleanup** — `cleanupExpiredGuests()` removes guests whose `guestExpiresAt` has passed and cascades their conversations and messages. It is exposed at `/api/internal/cleanup-guests` for a scheduled call. A database TTL index is intentionally not used because MongoDB TTL deletes would orphan chat data.
 
@@ -150,6 +150,18 @@ If Google credentials are absent, the app still works with email/password and gu
 - **Uploads** — the browser asks `/api/uploads/signature` for a signed Cloudinary upload, then uploads directly. Cloudinary enforces type and size, and the socket server re-checks the media URL and MIME type.
 - **Authorization** — every REST route and socket event checks conversation membership on the server. Guest voice notes are blocked server-side too.
 - **Rate limits** — sending, edits, reactions, reads, typing, uploads, and auth endpoints are rate-limited.
+
+## Group chat
+
+- **Create a group** — choose a name, description, and public/private visibility. The owner is added as the first member, and a group conversation is created immediately.
+- **Roles** — owner, admin, and member. The owner can rename the group, change visibility, manage members and invites, transfer ownership, and delete the group. Admins can add or remove members and manage invite links. Members can chat.
+- **Public groups** — discoverable from the “Discover groups” panel and joinable by any signed-in user, including guests.
+- **Private groups** — invite-only. Only full accounts can join private groups; guests can join public groups.
+- **Invite links** — owner/admins create revocable links with an optional expiry (1, 7, or 30 days). Invite links survive sign-in through a safe `next` redirect and can be previewed before joining.
+- **Member limit** — the server enforces the 100-member limit on direct additions, public joins, and invite joins.
+- **Group messaging** — all Phase 2 features work in groups: text, images, voice notes, reactions, replies, edit/delete, search, infinite scroll, typing, presence, and read receipts. Own messages show “Read by N” in groups and group previews include the sender name.
+- **Consistency** — `Group.memberships` is canonical; the group conversation mirrors it for socket delivery and authorization. Removing a member stops future delivery and sending immediately.
+- **Cleanup** — when the last owner leaves as the only member, the group, conversation, and messages are deleted together.
 
 ## Scripts
 
@@ -198,12 +210,27 @@ pnpm test:e2e
 
 | Field         | Notes                                                      |
 | ------------- | ---------------------------------------------------------- |
-| `type`        | `direct` or `group` (groups arrive in Phase 3)             |
+| `type`        | `direct` or `group`                                        |
 | `members`     | `{ userId, role, joinedAt }`                               |
 | `directKey`   | Sorted user-id pair with a unique sparse index             |
 | `lastMessage` | Denormalized preview: message id, sender, type, text, time |
+| `groupId`     | Group reference for `type: group`                          |
 
 Indexes: unique `directKey`, `(members.userId, updatedAt)`.
+
+`groups`:
+
+| Field            | Notes                                                   |
+| ---------------- | ------------------------------------------------------- |
+| `name`           | Required, max 60 characters                             |
+| `description`    | Optional, max 200 characters                            |
+| `visibility`     | `public` or `private`                                   |
+| `ownerId`        | Owner user reference                                    |
+| `memberships`    | `{ userId, role, joinedAt }` — canonical role source    |
+| `inviteLinks`    | `{ token, createdBy, createdAt, expiresAt, revokedAt }` |
+| `conversationId` | The group conversation used for delivery                |
+
+Indexes: `memberships.userId`, `(visibility, updatedAt)`, unique sparse invite token, and a text index on name/description.
 
 `messages`:
 
@@ -223,8 +250,8 @@ Indexes: `(conversationId, createdAt, _id)`, `(conversationId, senderId, created
 
 1. **Foundation and auth** — done
 2. **1:1 chat** — done
-3. Group chat — next
-4. 1:1 calls
+3. **Group chat** — done
+4. 1:1 calls — next
 5. Group calls
 6. Polish and deployment
 
