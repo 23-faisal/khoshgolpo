@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Link } from "@/i18n/navigation";
 
-export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
+export function SignUpForm({ googleEnabled, next }: { googleEnabled: boolean; next?: string }) {
   const t = useTranslations("auth");
   const [state, formAction, pending] = useActionState(registerAction, {});
 
@@ -21,6 +21,7 @@ export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
       <Card>
         <CardContent className="space-y-5">
           <form action={formAction} className="space-y-4">
+            {next ? <input type="hidden" name="next" value={next} /> : null}
             <div className="space-y-2">
               <Label htmlFor="name">{t("name")}</Label>
               <Input
@@ -90,7 +91,7 @@ export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
                   <span className="bg-card text-muted-foreground px-2">{t("or")}</span>
                 </div>
               </div>
-              <GoogleButton />
+              <GoogleButton next={next} />
             </>
           ) : null}
         </CardContent>
@@ -99,7 +100,7 @@ export function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
       <p className="text-muted-foreground text-center text-sm">
         {t("haveAccount")}{" "}
         <Link
-          href="/sign-in"
+          href={next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in"}
           className="text-primary font-medium underline-offset-4 hover:underline"
         >
           {t("signInInstead")}

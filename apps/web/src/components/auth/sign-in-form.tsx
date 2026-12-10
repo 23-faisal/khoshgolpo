@@ -18,10 +18,12 @@ export function SignInForm({
   registered,
   googleEnabled,
   oauthError,
+  next,
 }: {
   registered: boolean;
   googleEnabled: boolean;
   oauthError: boolean;
+  next?: string;
 }) {
   const t = useTranslations("auth");
   const [state, formAction, pending] = useActionState(loginAction, {});
@@ -44,6 +46,7 @@ export function SignInForm({
           ) : null}
 
           <form action={formAction} className="space-y-4">
+            {next ? <input type="hidden" name="next" value={next} /> : null}
             <div className="space-y-2">
               <Label htmlFor="email">{t("email")}</Label>
               <Input
@@ -79,13 +82,14 @@ export function SignInForm({
           {googleEnabled ? (
             <>
               <Divider label={t("or")} />
-              <GoogleButton />
+              <GoogleButton next={next} />
             </>
           ) : null}
 
           <Divider label={t("or")} />
 
           <form action={guestFormAction} className="space-y-2">
+            {next ? <input type="hidden" name="next" value={next} /> : null}
             <Button type="submit" variant="secondary" className="w-full" disabled={guestPending}>
               {guestPending ? t("creatingGuest") : t("continueAsGuest")}
             </Button>
@@ -98,7 +102,7 @@ export function SignInForm({
       <p className="text-muted-foreground text-center text-sm">
         {t("noAccount")}{" "}
         <Link
-          href="/sign-up"
+          href={next ? `/sign-up?next=${encodeURIComponent(next)}` : "/sign-up"}
           className="text-primary font-medium underline-offset-4 hover:underline"
         >
           {t("createOne")}

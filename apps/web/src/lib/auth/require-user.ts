@@ -2,13 +2,14 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { connectDB } from "@/lib/db";
+import { signInPath } from "@/lib/auth/redirect";
 import { User } from "@/lib/models/user";
 
-export async function requireUser(locale: string) {
+export async function requireUser(locale: string, nextPath?: string) {
   const session = await auth();
 
   if (!session?.user?.id) {
-    redirect(`/${locale}/sign-in`);
+    redirect(signInPath(locale, nextPath));
   }
 
   await connectDB();
@@ -16,7 +17,7 @@ export async function requireUser(locale: string) {
 
   if (!user) {
     // The account may have expired (guests) or been deleted.
-    redirect(`/${locale}/sign-in`);
+    redirect(signInPath(locale, nextPath));
   }
 
   return { session, user };

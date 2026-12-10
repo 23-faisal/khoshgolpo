@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { requireLocale } from "@/i18n/require-locale";
+import { safeNextPath } from "@/lib/auth/redirect";
 
 export const dynamic = "force-dynamic";
 
@@ -19,11 +20,13 @@ export default async function SignInPage({
   const locale = requireLocale(rawLocale);
   setRequestLocale(locale);
 
+  const query = await searchParams;
+  const next = safeNextPath(query.next, "");
+
   const session = await auth();
-  if (session?.user) redirect(`/${locale}/chat`);
+  if (session?.user) redirect(next || `/${locale}/chat`);
 
   const t = await getTranslations("auth");
-  const query = await searchParams;
   const googleEnabled = Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
   return (
@@ -32,6 +35,7 @@ export default async function SignInPage({
         registered={query.registered === "1"}
         googleEnabled={googleEnabled}
         oauthError={query.error === "oauth"}
+        next={next || undefined}
       />
     </AuthShell>
   );

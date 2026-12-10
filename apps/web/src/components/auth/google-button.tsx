@@ -41,9 +41,10 @@ function GoogleSubmitButton() {
   );
 }
 
-export function GoogleButton() {
+export function GoogleButton({ next }: { next?: string }) {
   return (
     <form action={googleAction}>
+      {next ? <input type="hidden" name="next" value={next} /> : null}
       <GoogleSubmitButton />
     </form>
   );

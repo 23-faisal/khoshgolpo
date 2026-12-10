@@ -10,6 +10,7 @@ import { signIn, signOut } from "@/auth";
 import { EmailTakenError } from "@/lib/auth/errors";
 import { createGuestUser } from "@/lib/auth/guest";
 import { registerUser } from "@/lib/auth/register";
+import { safeNextPath } from "@/lib/auth/redirect";
 import { getClientIp } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 import type { AuthActionState } from "@/types/auth-actions";
@@ -43,7 +44,7 @@ export async function loginAction(
     await signIn("credentials", {
       email: parsed.data.email,
       password: parsed.data.password,
-      redirectTo: `/${locale}/chat`,
+      redirectTo: safeNextPath(formString(formData, "next"), `/${locale}/chat`),
     });
 
     return {};
@@ -93,7 +94,7 @@ export async function registerAction(
     await signIn("credentials", {
       email: parsed.data.email,
       password: parsed.data.password,
-      redirectTo: `/${locale}/chat`,
+      redirectTo: safeNextPath(formString(formData, "next"), `/${locale}/chat`),
     });
 
     return {};
@@ -105,7 +106,7 @@ export async function registerAction(
 
 export async function guestAction(
   _state: AuthActionState,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<AuthActionState> {
   const locale = await getLocale();
   const limit = rateLimit(`action:guest:${await requestIp()}`, 10, 10 * 60 * 1000);
@@ -117,7 +118,7 @@ export async function guestAction(
     await signIn("guest", {
       userId: guest.user.id,
       token: guest.token,
-      redirectTo: `/${locale}/chat`,
+      redirectTo: safeNextPath(formString(formData, "next"), `/${locale}/chat`),
     });
 
     return {};
@@ -127,11 +128,12 @@ export async function guestAction(
   }
 }
 
-export async function googleAction(): Promise<void> {
+export async function googleAction(formData: FormData): Promise<void> {
   const locale = await getLocale();
+  const redirectTo = safeNextPath(formString(formData, "next"), `/${locale}/chat`);
 
   try {
-    await signIn("google", { redirectTo: `/${locale}/chat` });
+    await signIn("google", { redirectTo });
   } catch (error) {
     if (error instanceof AuthError) {
       redirect(`/${locale}/sign-in?error=oauth`);
