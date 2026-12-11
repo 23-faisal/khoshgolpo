@@ -112,3 +112,69 @@ test("accepting a call opens the call view and hangs up both sides", async ({ br
   await aliceContext.close();
   await bobContext.close();
 });
+
+test("a group call rings members and survives a decline", async ({ browser }) => {
+  const suffix = uniqueSuffix();
+  const ownerName = `E2E Call Owner ${suffix}`;
+  const memberName = `E2E Call Member ${suffix}`;
+  const groupName = `Call group ${suffix}`;
+
+  const ownerContext = await browser.newContext();
+  const memberContext = await browser.newContext();
+  const ownerPage = await ownerContext.newPage();
+  const memberPage = await memberContext.newPage();
+
+  await register(ownerPage, ownerName, `call-owner-${suffix}@example.com`);
+  await register(memberPage, memberName, `call-member-${suffix}@example.com`);
+
+  await ownerPage.getByRole("button", { name: "New group" }).click();
+  const createDialog = ownerPage.getByRole("dialog");
+  await createDialog.getByLabel("Group name").fill(groupName);
+  await createDialog.getByLabel("Description").fill("A group call end-to-end test");
+  await createDialog.getByText("Private", { exact: true }).click();
+  await createDialog.getByRole("button", { name: "Create group" }).click();
+  await expect(ownerPage.getByText(groupName, { exact: true }).first()).toBeVisible();
+
+  await ownerPage.getByRole("button", { name: "Group info" }).click();
+  const infoDialog = ownerPage.getByRole("dialog");
+  await infoDialog.getByRole("button", { name: "Create invite link" }).click();
+  const inviteUrl = (await infoDialog.locator("p.font-mono").first().textContent())?.trim();
+  expect(inviteUrl).toContain("/en/join/");
+  await infoDialog.getByRole("button", { name: "Close" }).click();
+  await expect(ownerPage.getByRole("dialog", { name: "Group info" })).toHaveCount(0);
+
+  await memberPage.goto(inviteUrl as string);
+  await expect(memberPage.getByRole("heading", { name: groupName })).toBeVisible();
+  await memberPage.getByRole("button", { name: "Join group" }).click();
+  await expect(memberPage).toHaveURL(/\/en\/chat\?conversation=/);
+  await expect(memberPage.getByText(groupName, { exact: true }).first()).toBeVisible();
+
+  // The chat page opens before its socket connects; wait for the connection
+  // banner to clear so the call invite cannot be missed during the handshake.
+  await expect(memberPage.getByText("Connecting...")).toHaveCount(0);
+  await expect(memberPage.getByText("Connection lost. Reconnecting...")).toHaveCount(0);
+
+  // Any member can start a group call from the group header.
+  await ownerPage.getByRole("button", { name: "Audio call", exact: true }).click();
+  await expect(ownerPage.getByText("Calling is not configured yet.")).toBeVisible();
+
+  const incoming = memberPage.getByRole("dialog", { name: /is calling the group/ });
+  await expect(incoming).toBeVisible();
+  await expect(incoming.getByText(groupName).first()).toBeVisible();
+  await expect(incoming.getByText(ownerName).first()).toBeVisible();
+
+  // Declining one invite must not end the call for the starter.
+  await incoming.getByRole("button", { name: "Decline" }).click();
+  await expect(memberPage.getByRole("dialog", { name: /is calling the group/ })).toHaveCount(0);
+  await expect(ownerPage.getByText("Calling is not configured yet.")).toBeVisible();
+
+  await ownerPage.getByRole("button", { name: "Close" }).click();
+  await expect(ownerPage.getByText("Calling is not configured yet.")).toHaveCount(0);
+
+  await ownerPage.getByRole("button", { name: "Call history", exact: true }).click();
+  const history = ownerPage.getByRole("dialog", { name: "Call history" });
+  await expect(history.getByText("Group call")).toBeVisible();
+
+  await ownerContext.close();
+  await memberContext.close();
+});
