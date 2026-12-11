@@ -20,6 +20,8 @@
     "class-variance-authority": "^0.7.1",
     "cloudinary": "^2.11.0",
     "clsx": "^2.1.1",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.20.2",
     "lucide-react": "^1.89.0",
     "mongoose": "^9.13.2",
     "next": "^16.5.1",

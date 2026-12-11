@@ -7,7 +7,7 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@khoshgolpo/shared"],
-  serverExternalPackages: ["mongoose"],
+  serverExternalPackages: ["mongoose", "livekit-server-sdk"],
   images: {
     remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
   },

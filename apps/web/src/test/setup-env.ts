@@ -5,4 +5,7 @@ process.env.AUTH_URL ??= "http://localhost:3000";
 process.env.CLOUDINARY_CLOUD_NAME ??= "test-cloud";
 process.env.CLOUDINARY_API_KEY ??= "test-key";
 process.env.CLOUDINARY_API_SECRET ??= "test-secret";
+process.env.LIVEKIT_API_KEY ??= "test-livekit-key";
+process.env.LIVEKIT_API_SECRET ??= "test-livekit-secret";
+process.env.LIVEKIT_URL ??= "wss://test.livekit.cloud";
 process.env.MONGOMS_VERSION ??= "8.2.6";
