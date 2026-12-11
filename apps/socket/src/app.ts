@@ -6,6 +6,7 @@ import { verifySocketToken } from "@khoshgolpo/shared/server";
 import { User } from "@khoshgolpo/shared/server";
 
 import { registerChatHandlers } from "./chat-handlers.js";
+import { endCallsForUser, registerCallHandlers } from "./call-handlers.js";
 import { env, socketSecret } from "./env.js";
 import { addConnection, onlineUserIds, removeConnection } from "./presence.js";
 import type { ChatServer } from "./types.js";
@@ -83,6 +84,7 @@ export function createSocketServer(httpServer: HttpServer): ChatServer {
     socket.emit("presence:snapshot", { userIds: onlineUserIds() });
 
     registerChatHandlers(io, socket);
+    registerCallHandlers(io, socket);
 
     socket.on("disconnect", () => {
       void (async () => {
@@ -90,6 +92,8 @@ export function createSocketServer(httpServer: HttpServer): ChatServer {
         const wentOffline = removeConnection(io, user.id, socket.id, lastSeen);
 
         if (wentOffline) {
+          await endCallsForUser(io, user.id);
+
           try {
             await User.updateOne({ _id: user.id }, { $set: { lastSeen } });
           } catch (error) {

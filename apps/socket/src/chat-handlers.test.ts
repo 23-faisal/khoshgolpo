@@ -4,6 +4,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import { io as createClient, type Socket } from "socket.io-client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  CallLog,
   Conversation,
   Group,
   Message,
@@ -12,10 +13,17 @@ import {
   createSocketToken,
   disconnectDatabase,
 } from "@khoshgolpo/shared/server";
-import type { MessageDTO, SocketAck } from "@khoshgolpo/shared";
+import {
+  CALL_RING_TIMEOUT_MS,
+  type CallSessionDTO,
+  type MessageDTO,
+  type SocketAck,
+} from "@khoshgolpo/shared";
 import { Types } from "mongoose";
+import { randomUUID } from "node:crypto";
 
 import { createApp, createSocketServer } from "./app.js";
+import { resetCallTimers } from "./call-handlers.js";
 import { resetPresence } from "./presence.js";
 import { resetSocketRateLimit } from "./rate-limit.js";
 import type { ChatServer } from "./types.js";
@@ -37,7 +45,13 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
   port = (httpServer.address() as AddressInfo).port;
 
-  await Promise.all([User.init(), Conversation.init(), Message.init(), Group.init()]);
+  await Promise.all([
+    User.init(),
+    Conversation.init(),
+    Message.init(),
+    Group.init(),
+    CallLog.init(),
+  ]);
 }, 120_000);
 
 afterAll(async () => {
@@ -50,11 +64,13 @@ afterAll(async () => {
 beforeEach(async () => {
   resetPresence();
   resetSocketRateLimit();
+  resetCallTimers();
   await Promise.all([
     User.deleteMany({}),
     Conversation.deleteMany({}),
     Message.deleteMany({}),
     Group.deleteMany({}),
+    CallLog.deleteMany({}),
   ]);
 });
 
@@ -175,6 +191,29 @@ function reactMessage(
 
 function readMessages(client: Socket, payload: unknown): Promise<SocketAck<{ readAt: string }>> {
   return new Promise((resolve) => client.emit("message:read", payload, resolve));
+}
+
+function startCall(client: Socket, payload: unknown): Promise<SocketAck<{ call: CallSessionDTO }>> {
+  return new Promise((resolve) => client.emit("call:start", payload, resolve));
+}
+
+function answerCall(
+  client: Socket,
+  payload: unknown,
+): Promise<SocketAck<{ call: CallSessionDTO }>> {
+  return new Promise((resolve) => client.emit("call:answer", payload, resolve));
+}
+
+function declineCall(client: Socket, payload: unknown): Promise<SocketAck<{ callId: string }>> {
+  return new Promise((resolve) => client.emit("call:decline", payload, resolve));
+}
+
+function endCall(client: Socket, payload: unknown): Promise<SocketAck<{ callId: string }>> {
+  return new Promise((resolve) => client.emit("call:end", payload, resolve));
+}
+
+function joinCall(client: Socket, payload: unknown): Promise<SocketAck<{ callId: string }>> {
+  return new Promise((resolve) => client.emit("call:join", payload, resolve));
 }
 
 describe("socket chat", () => {
@@ -444,5 +483,197 @@ describe("socket chat", () => {
 
     expect(results.slice(0, 20).every((result) => result.ok)).toBe(true);
     expect(results[20]).toEqual({ ok: false, error: "RATE_LIMITED" });
+  });
+});
+
+describe("socket calls", () => {
+  it("rings the other member and activates the call when answered", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const conversation = await makeConversation(alice, bob);
+
+    const [aliceSocket, bobSocket] = await Promise.all([
+      connect(await tokenFor(alice)),
+      connect(await tokenFor(bob)),
+    ]);
+
+    const incomingEvent = waitFor<{ call: CallSessionDTO }>(bobSocket, "call:incoming");
+    const startAck = await startCall(aliceSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "video",
+    });
+
+    expect(startAck.ok).toBe(true);
+    if (!startAck.ok) return;
+
+    const incoming = await incomingEvent;
+    expect(incoming.call.id).toBe(startAck.data.call.id);
+    expect(incoming.call.startedByName).toBe("Alice");
+    expect(incoming.call.mode).toBe("video");
+    expect(incoming.call.status).toBe("ringing");
+
+    const acceptedEvent = waitFor<{ call: CallSessionDTO }>(aliceSocket, "call:accepted");
+    const answerAck = await answerCall(bobSocket, { callId: incoming.call.id });
+
+    expect(answerAck.ok).toBe(true);
+    if (!answerAck.ok) return;
+    expect(answerAck.data.call.status).toBe("active");
+    expect(answerAck.data.call.participants.map((entry) => entry.userId)).toContain(
+      bob._id.toString(),
+    );
+
+    await expect(acceptedEvent).resolves.toMatchObject({
+      call: { id: incoming.call.id, status: "active" },
+    });
+
+    const joined = await joinCall(aliceSocket, { callId: incoming.call.id });
+    expect(joined.ok).toBe(true);
+
+    const endedEvent = waitFor<{ callId: string; reason: string }>(bobSocket, "call:ended");
+    const endAck = await endCall(aliceSocket, { callId: incoming.call.id });
+    expect(endAck.ok).toBe(true);
+    await expect(endedEvent).resolves.toMatchObject({
+      callId: incoming.call.id,
+      reason: "ended",
+    });
+
+    const stored = await CallLog.findById(incoming.call.id).lean();
+    expect(stored?.status).toBe("ended");
+    expect(stored?.endReason).toBe("ended");
+    expect(stored?.answeredAt).toBeInstanceOf(Date);
+  });
+
+  it("lets the other member decline a ringing call", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const conversation = await makeConversation(alice, bob);
+
+    const [aliceSocket, bobSocket] = await Promise.all([
+      connect(await tokenFor(alice)),
+      connect(await tokenFor(bob)),
+    ]);
+
+    const incoming = waitFor<{ call: CallSessionDTO }>(bobSocket, "call:incoming");
+    const startAck = await startCall(aliceSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "audio",
+    });
+    if (!startAck.ok) throw new Error("call did not start");
+    const call = await incoming;
+
+    const endedEvent = waitFor<{ callId: string; reason: string }>(aliceSocket, "call:ended");
+    const declineAck = await declineCall(bobSocket, { callId: call.call.id });
+    expect(declineAck.ok).toBe(true);
+
+    await expect(endedEvent).resolves.toMatchObject({
+      callId: call.call.id,
+      reason: "declined",
+    });
+
+    const stored = await CallLog.findById(call.call.id).lean();
+    expect(stored?.status).toBe("ended");
+    expect(stored?.endReason).toBe("declined");
+  });
+
+  it("blocks strangers, group calls, and duplicate calls", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const stranger = await makeUser("Stranger");
+    const conversation = await makeConversation(alice, bob);
+    const { conversation: groupConversation } = await makeGroupConversation(alice, [bob]);
+
+    const [aliceSocket, bobSocket, strangerSocket] = await Promise.all([
+      connect(await tokenFor(alice)),
+      connect(await tokenFor(bob)),
+      connect(await tokenFor(stranger)),
+    ]);
+
+    const forbidden = await startCall(strangerSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "audio",
+    });
+    expect(forbidden).toEqual({ ok: false, error: "FORBIDDEN" });
+
+    const groupCall = await startCall(aliceSocket, {
+      conversationId: groupConversation._id.toString(),
+      mode: "video",
+    });
+    expect(groupCall).toEqual({ ok: false, error: "FORBIDDEN" });
+
+    const first = await startCall(aliceSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "audio",
+    });
+    expect(first.ok).toBe(true);
+
+    const duplicate = await startCall(aliceSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "audio",
+    });
+    expect(duplicate).toEqual({ ok: false, error: "CALL_IN_PROGRESS" });
+
+    // Drain the ringing event so the socket is not left with a pending listener.
+    await waitFor<{ call: CallSessionDTO }>(bobSocket, "call:incoming").catch(() => undefined);
+  });
+
+  it("recovers a call that was left ringing by a restart", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const conversation = await makeConversation(alice, bob);
+
+    const stale = await CallLog.create({
+      conversationId: conversation._id,
+      roomName: `call-${randomUUID()}`,
+      startedBy: alice._id,
+      startedByName: alice.displayName,
+      mode: "audio",
+      status: "ringing",
+      startedAt: new Date(Date.now() - CALL_RING_TIMEOUT_MS - 5_000),
+      participants: [{ userId: alice._id, displayName: alice.displayName }],
+    });
+
+    const aliceSocket = await connect(await tokenFor(alice));
+    const ack = await startCall(aliceSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "audio",
+    });
+
+    expect(ack.ok).toBe(true);
+
+    const stored = await CallLog.findById(stale._id).lean();
+    expect(stored?.status).toBe("ended");
+    expect(stored?.endReason).toBe("timeout");
+  });
+
+  it("ends an active call when a participant disconnects", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const conversation = await makeConversation(alice, bob);
+
+    const [aliceSocket, bobSocket] = await Promise.all([
+      connect(await tokenFor(alice)),
+      connect(await tokenFor(bob)),
+    ]);
+
+    const incoming = waitFor<{ call: CallSessionDTO }>(bobSocket, "call:incoming");
+    const startAck = await startCall(aliceSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "audio",
+    });
+    if (!startAck.ok) throw new Error("call did not start");
+
+    const { call } = await incoming;
+    const answerAck = await answerCall(bobSocket, { callId: call.id });
+    expect(answerAck.ok).toBe(true);
+
+    const endedEvent = waitFor<{ callId: string; reason: string }>(aliceSocket, "call:ended");
+    bobSocket.disconnect();
+
+    await expect(endedEvent).resolves.toMatchObject({ callId: call.id, reason: "ended" });
+
+    const stored = await CallLog.findById(call.id).lean();
+    expect(stored?.status).toBe("ended");
+    expect(stored?.endReason).toBe("ended");
+    expect(stored?.endedAt).toBeInstanceOf(Date);
   });
 });
