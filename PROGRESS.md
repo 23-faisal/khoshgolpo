@@ -4,10 +4,10 @@ Last updated: 2026-12-11
 
 ## Current phase
 
-**Phase 4 — 1:1 calls: complete. Waiting for owner review before Phase 5.**
+**Phase 5 — group calls: complete. Waiting for owner review before Phase 6.**
 
-Phase 1 (foundation and auth), Phase 2 (1:1 chat), and Phase 3 (group chat) were reviewed and
-approved earlier. The Render deployment fix is also included in this phase.
+Phase 1 (foundation and auth), Phase 2 (1:1 chat), Phase 3 (group chat), and Phase 4 (1:1 calls)
+were reviewed and approved earlier. The Render deployment fix is included in Phase 4.
 
 ## Done
 
@@ -174,6 +174,68 @@ Housekeeping:
   `README.md` updated for LiveKit.
 - `NEXT_PUBLIC_*` is no longer required for calls in the single-container deployment.
 
+### Phase 5 — group audio and video calls
+
+Shared package:
+
+- `CallLog` now records `conversationType` and `conversationName`, plus a `removedUserIds` block
+  list for moderation. Old documents fall back to direct-call defaults.
+- `CallSessionDTO` and call history carry the conversation type and name so group dialogs and
+  history work before the conversation list loads.
+- `ConversationGroupSummary.myRole` exposes the requesting user's group role for in-call
+  moderation.
+- `removeCallParticipantSchema` and typed `call:remove` / `call:removed` socket events.
+- `liveKitConfig()` moved to `packages/shared/src/server` so the socket server can call the
+  LiveKit RoomService API with the same credentials as the web token route.
+
+Socket server:
+
+- Group calls: every member is rung, the starter opens the room immediately, and the call turns
+  `active` as soon as two participants have joined.
+- The 45-second ring timeout only ends a group call when fewer than two people joined, so an
+  unanswered group invite no longer kills a call that is already running.
+- Enforces `MAX_CALL_PARTICIPANTS` (10) on answer and join, for direct and group calls.
+- Declining a group invite leaves the call running for everyone else; leaving is per participant
+  and the last active participant ends the call.
+- `call:remove`: only the group owner or an admin can remove a participant. The removed user is
+  added to `removedUserIds`, is disconnected from LiveKit (best effort through `RoomServiceClient`),
+  and cannot request a new token or rejoin the call.
+- Disconnect cleanup is group-aware: a member dropping off does not end the call for others.
+
+Web API:
+
+- `POST /api/calls/[id]/token` rejects removed users, enforces the 10-participant cap, and sets
+  `roomConfig.maxParticipants` on the LiveKit token as a second line of defence.
+
+Web client:
+
+- Audio, video, and history buttons in group headers; group calls open `CallView` immediately for
+  the starter instead of waiting in the ringing dialog.
+- Incoming group dialogs show the group name and who started the call.
+- Participant grid scales to 10 tiles (2 columns on phones, 3 on tablets) with a compact strip
+  when the in-call chat panel is open.
+- Owners and admins see a remove button on remote participant tiles; removed members get a clear
+  “removed from the call” notice instead of a generic “call ended” banner.
+- Call history labels group calls and shows the participant count.
+- English and Bangla strings for group calls, leaving, removal, and the full-call error.
+
+Tests:
+
+- Shared tests for call serialization, group-role serialization, `liveKitConfig`, and the
+  remove-participant schema.
+- API tests for group tokens with `maxParticipants`, the 10-person cap, a freed slot, and
+  blocked removed users.
+- Socket tests for ringing every group member, two-person activation, leaving without ending the
+  call, the last participant ending it, the participant cap, owner removal with LiveKit
+  disconnection, non-admin rejection, removed users unable to rejoin, and group declines.
+- Playwright test for creating a group, joining it as a second user, starting a group call,
+  receiving the group invite, declining without ending the call, and seeing it in call history.
+
+Housekeeping:
+
+- `livekit-server-sdk` added to the socket app, `.env.example`/deployment notes unchanged
+  because the socket server reads the same existing LiveKit variables.
+
 ## Verification
 
 All commands passed on 2026-12-11:
@@ -181,22 +243,21 @@ All commands passed on 2026-12-11:
 ```text
 pnpm lint        # pass
 pnpm typecheck   # pass
-pnpm test        # 110 tests passed (shared 29, web 66, socket 15)
-pnpm test:e2e    # 12 Playwright tests passed
+pnpm test        # 122 tests passed (shared 37, web 66, socket 19)
+pnpm test:e2e    # 13 Playwright tests passed
 pnpm format:check # pass
 pnpm build       # Next.js production build passed
 ```
 
-E2E covers landing/locale switch, protected redirect, register → sign out → sign in, guest sign-in, password mismatch, two-user realtime chat with typing, the guest voice-note restriction, group creation with an invite link, joining and chatting as an invited member, public-group discovery and joining, the guest group-creation restriction, call ringing → decline → history, and call accept → hang up.
+E2E covers landing/locale switch, protected redirect, register → sign out → sign in, guest sign-in, password mismatch, two-user realtime chat with typing, the guest voice-note restriction, group creation with an invite link, joining and chatting as an invited member, public-group discovery and joining, the guest group-creation restriction, call ringing → decline → history, call accept → hang up, and group-call ringing → decline → history.
 
 ## Next
 
-Phase 5 — group calls (do not start until the owner approves Phase 4):
+Phase 6 — polish and deployment (do not start until the owner approves Phase 5):
 
-- Allow calls on group conversations with up to 10 participants.
-- Participant grid, join/leave, and screen sharing for groups.
-- Role-based controls so admins can remove a participant.
-- Group ring notifications and call-log entries.
+- Error handling, loading/empty states, and an accessibility pass.
+- README screenshots and a final deployment checklist.
+- Deploy the web app to Vercel (or Render) and the socket server to a free host.
 - LiveKit media join/leave e2e coverage once LiveKit credentials are available.
 
 ## Known issues and notes
@@ -213,9 +274,15 @@ Phase 5 — group calls (do not start until the owner approves Phase 4):
 - Group membership changes update the mirrored conversation immediately. A removed user’s already-open client is not pushed a removal event; their next send is rejected and a reload removes the conversation.
 - Invite links are stored per group with a unique token and optional expiry. Revoked and expired links remain visible to admins with a status label.
 - Google sign-in, Cloudinary, LiveKit, and Atlas still need manual verification with real credentials.
-- Calls are 1:1 only in this phase; the socket rejects group calls until Phase 5.
 - Call signalling state and ring timers live in the socket process, so run one socket instance.
   A ringing call left behind by a restart is ended automatically on the next start attempt.
+- Group calls cap at 10 participants; both the token route and the socket reject an 11th person.
+- Group ringing only ends as “No answer” when fewer than two people joined, so a call that has
+  already started is not stopped by the ring timer.
+- Removing a participant from a group call is best effort against LiveKit: the call log blocks the
+  token and rejoin even if the LiveKit RoomService call fails.
+- Leaving a group call is per participant; the last participant to leave ends the call. The owner
+  hanging up leaves the call running unless they are the last participant.
 - The e2e suite does not join a real LiveKit room because it has no credentials. Chromium
   fake-media flags are configured, so a join/leave spec can be added once credentials exist.
 - Call history shows the latest 20 calls per conversation and has no global “all calls” page.
@@ -228,7 +295,7 @@ Phase 5 — group calls (do not start until the owner approves Phase 4):
 - The Render keep-alive pings `/health` every 14 minutes to stay under the free tier's 15-minute idle limit. If the service is stopped manually, only an external cron can start it again.
 - Screenshots are still to be added.
 
-## Manual test checklist for Phase 4
+## Manual test checklist for Phase 5
 
 1. Copy both `.env.example` files and fill in `MONGODB_URI`, `AUTH_SECRET`,
    `SOCKET_TOKEN_SECRET` (same value in both), the three Cloudinary variables, and
@@ -251,7 +318,16 @@ Phase 5 — group calls (do not start until the owner approves Phase 4):
    dates, and durations.
 10. Try calling while the other user is already in a call and confirm the busy decline. Confirm a
     third user cannot get a token for the call.
-11. Repeat on a narrow mobile viewport, in dark mode, and in Bangla.
+11. Create a group with two accounts and start an audio or video call from the group header.
+    Confirm both other members get the group invite and that one member declining does not end
+    the call for the starter.
+12. Answer the group call from two accounts and confirm the participant grid grows, screen
+    sharing works, and leaving one side keeps the call running until the last person leaves.
+13. As the group owner or an admin, remove a participant with the tile button. Confirm the removed
+    account sees “You were removed from the call”, cannot rejoin, and the rest of the call keeps
+    running. Confirm a plain member has no remove buttons.
+14. Open group call history and confirm the “Group call” label and participant count.
+15. Repeat on a narrow mobile viewport, in dark mode, and in Bangla.
 
 ## Commands
 

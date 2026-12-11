@@ -2,7 +2,7 @@
 
 A realtime chat and audio/video calling web app for 1:1 and group conversations, built with a free-tier-friendly stack. Khoshgolpo is a portfolio project targeting 1,000–2,000 users, primarily in Bangladesh.
 
-> **Status:** Phase 4 (1:1 audio/video calls) is complete. Group calls are coming in Phase 5.
+> **Status:** Phase 5 (group audio/video calls) is complete. Polish and deployment are next.
 
 ## Tech stack
 
@@ -168,12 +168,15 @@ If Google credentials are absent, the app still works with email/password and gu
 
 ## Audio and video calls
 
-- **Start a call** — 1:1 chats have audio and video buttons in the header. The callee gets a full-screen ringing dialog anywhere in the app.
-- **Ringing** — calls ring for 45 seconds, then end as “No answer”. Declining, hanging up, or disconnecting ends the call for both sides.
-- **In-call controls** — mute/unmute, camera on/off (video calls), screen sharing, in-call chat, participant count, and the call timer.
+- **Start a call** — 1:1 and group chats have audio and video buttons in the header. The other users get a full-screen ringing dialog anywhere in the app.
+- **Group calls** — up to 10 participants, with the starter entering the room immediately. A group call becomes active once two people have joined, and the 45-second ring timeout only ends it as “No answer” when nobody else joined.
+- **Ringing** — direct calls ring for 45 seconds and end for both sides on decline, hang-up, or disconnect. Declining a group invite leaves the call running for everyone else.
+- **Leaving** — direct calls end for both sides. Group calls are left per participant, and the call ends when the last active participant leaves.
+- **In-call controls** — mute/unmute, camera on/off (video calls), screen sharing, in-call chat, participant grid, count, and the call timer.
+- **Moderation** — group owners and admins can remove a participant from a running call. The removed user is disconnected, cannot request a new token, and cannot rejoin that call.
 - **Authorization** — the socket server checks conversation membership on every call event, and `POST /api/calls/[id]/token` issues a LiveKit token only to members of the conversation that owns the call. Room names are random and never reused.
-- **Call logs** — every call is stored in the `callLogs` collection with its mode, timing, participants, and end reason. The chat header opens a call-history dialog with outgoing, incoming, and missed labels.
-- **One call at a time** — a direct conversation can only have one ringing or active call, and a stale ringing call (for example after a restart) is recovered automatically.
+- **Call logs** — every call is stored in the `callLogs` collection with its mode, timing, participants, and end reason. The chat header opens a call-history dialog with outgoing, incoming, missed, and group labels.
+- **One call at a time** — a conversation can only have one ringing or active call, and a stale ringing call (for example after a restart) is recovered automatically.
 - **Devices** — the browser asks for microphone/camera permission when a call starts. If access fails, the call continues with a clear notice instead of crashing.
 
 ## Scripts
@@ -458,9 +461,9 @@ Indexes: `(conversationId, createdAt, _id)`, `(conversationId, senderId, created
 1. **Foundation and auth** — done
 2. **1:1 chat** — done
 3. **Group chat** — done
-4. 1:1 calls — next
-5. Group calls
-6. Polish and deployment
+4. 1:1 calls — done
+5. Group calls — done
+6. Polish and deployment — next
 
 ## Screenshots
 
