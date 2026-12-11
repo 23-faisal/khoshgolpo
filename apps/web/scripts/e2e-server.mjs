@@ -29,6 +29,14 @@ const env = {
   RATE_LIMIT_DISABLED: "1",
 };
 
+// Calls are tested without LiveKit: the call UI must report a clear
+// "not configured" state instead of joining a real room. Strip any developer
+// credentials so the result does not depend on the local environment.
+delete env.LIVEKIT_API_KEY;
+delete env.LIVEKIT_API_SECRET;
+delete env.LIVEKIT_URL;
+delete env.NEXT_PUBLIC_LIVEKIT_URL;
+
 function runNext(args) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [nextBin, ...args], { env, stdio: "inherit" });
