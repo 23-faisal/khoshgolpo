@@ -20,6 +20,14 @@ const callLogSchema = new Schema(
       ref: "Conversation",
       required: true,
     },
+    conversationType: {
+      type: String,
+      enum: ["direct", "group"],
+      required: true,
+      default: "direct",
+    },
+    // Group name for group calls, so incoming dialogs work before lists load.
+    conversationName: { type: String, default: "", maxlength: 100 },
     // Unguessable LiveKit room name. Never reuse a room between calls.
     roomName: { type: String, required: true, unique: true },
     startedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
@@ -32,6 +40,8 @@ const callLogSchema = new Schema(
       default: "ringing",
     },
     participants: { type: [callParticipantSchema], default: [] },
+    // Members removed by an owner/admin cannot request a new room token.
+    removedUserIds: { type: [Schema.Types.ObjectId], ref: "User", default: [] },
     startedAt: { type: Date, required: true, default: Date.now },
     answeredAt: { type: Date },
     endedAt: { type: Date },

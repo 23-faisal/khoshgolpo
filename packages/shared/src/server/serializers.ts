@@ -282,6 +282,9 @@ export function serializeConversation(
           description: conversation.groupId.description ?? "",
           visibility: conversation.groupId.visibility ?? ("private" as const),
           memberCount: conversation.groupId.memberships?.length ?? 0,
+          myRole:
+            (conversation.members.find((member) => idOf(member.userId) === currentUserId)?.role as
+              GroupRole | undefined) ?? "member",
         }
       : undefined;
 
@@ -310,6 +313,8 @@ export interface LeanCallParticipant {
 export interface LeanCall {
   _id: ObjectIdLike;
   conversationId: ObjectIdLike;
+  conversationType?: "direct" | "group" | null;
+  conversationName?: string | null;
   roomName?: string | null;
   startedBy: ObjectIdLike;
   startedByName?: string | null;
@@ -327,6 +332,8 @@ export function serializeCall(call: LeanCall): CallSessionDTO {
   return {
     id: call._id.toString(),
     conversationId: call.conversationId.toString(),
+    conversationType: call.conversationType === "group" ? "group" : "direct",
+    conversationName: call.conversationName ?? "",
     roomName: call.roomName ?? "",
     mode: call.mode === "video" ? "video" : "audio",
     status: call.status ?? "ringing",

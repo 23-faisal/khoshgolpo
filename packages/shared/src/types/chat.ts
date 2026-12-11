@@ -1,3 +1,5 @@
+import type { GroupRole } from "./user";
+
 export interface ChatUserSummary {
   id: string;
   displayName: string;
@@ -55,6 +57,8 @@ export interface ConversationGroupSummary {
   description: string;
   visibility: "public" | "private";
   memberCount: number;
+  /** Role of the requesting user, used for in-call moderation. */
+  myRole?: GroupRole;
 }
 
 export interface ConversationDTO {

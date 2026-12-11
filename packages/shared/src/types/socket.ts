@@ -39,6 +39,7 @@ export interface ServerToClientEvents {
   "call:accepted": (payload: { call: CallSessionDTO }) => void;
   "call:updated": (payload: { call: CallSessionDTO }) => void;
   "call:ended": (payload: { callId: string; conversationId: string; reason: string }) => void;
+  "call:removed": (payload: { callId: string; conversationId: string; userId: string }) => void;
 }
 
 export interface ClientToServerEvents {
@@ -78,4 +79,8 @@ export interface ClientToServerEvents {
   "call:end": (payload: unknown, ack?: (result: SocketAck<{ callId: string }>) => void) => void;
   "call:join": (payload: unknown, ack?: (result: SocketAck<{ callId: string }>) => void) => void;
   "call:leave": (payload: unknown, ack?: (result: SocketAck<{ callId: string }>) => void) => void;
+  "call:remove": (
+    payload: unknown,
+    ack?: (result: SocketAck<{ callId: string; userId: string }>) => void,
+  ) => void;
 }

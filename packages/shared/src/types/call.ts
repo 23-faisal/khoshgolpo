@@ -13,6 +13,9 @@ export interface CallParticipantDTO {
 export interface CallSessionDTO {
   id: string;
   conversationId: string;
+  conversationType: "direct" | "group";
+  /** Group name for group calls; empty for direct calls. */
+  conversationName: string;
   roomName: string;
   mode: CallMode;
   status: CallStatus;
@@ -35,6 +38,8 @@ export interface CallTokenDTO {
 export interface CallHistoryEntry {
   id: string;
   conversationId: string;
+  conversationType: "direct" | "group";
+  conversationName: string;
   mode: CallMode;
   status: CallStatus;
   startedBy: string;
