@@ -2,11 +2,12 @@
 
 import type { ConversationDTO, MessageDTO } from "@khoshgolpo/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Info, Loader2, Search, X } from "lucide-react";
+import { ArrowLeft, History, Info, Loader2, Phone, Search, Video, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { CallHistoryDialog } from "@/components/calls/call-history-dialog";
 import { GroupInfoDialog } from "@/components/chat/group-info-dialog";
 import { MessageComposer } from "@/components/chat/message-composer";
 import { MessageList } from "@/components/chat/message-list";
@@ -16,6 +17,7 @@ import { useMessageSearchQuery, useMessagesQuery } from "@/hooks/use-chat-data";
 import { chatKeys, clearUnread, flattenMessages, type ConversationsData } from "@/lib/chat/cache";
 import { getChatSocket } from "@/lib/chat/socket";
 import { useChatStore } from "@/lib/chat/store";
+import { useCallStore } from "@/lib/calls/store";
 import { formatDayLabel, formatLastSeen, formatTime } from "@/lib/chat/time";
 
 const EMPTY_TYPING: Record<string, { displayName: string; expiresAt: number }> = {};
@@ -30,6 +32,7 @@ export function ChatWindow({
   onBack: () => void;
 }) {
   const t = useTranslations("chat");
+  const tc = useTranslations("calls");
   const locale = useLocale();
   const queryClient = useQueryClient();
 
@@ -47,6 +50,8 @@ export function ChatWindow({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [infoOpen, setInfoOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const startCall = useCallStore((state) => state.startCall);
   const debouncedSearch = useDebouncedValue(searchTerm, 300);
   const searchQuery = useMessageSearchQuery(conversation.id, debouncedSearch);
 
@@ -155,6 +160,41 @@ export function ChatWindow({
           <p className="truncate text-sm font-semibold">{title}</p>
           <p className="text-muted-foreground truncate text-xs">{subtitle}</p>
         </div>
+
+        {!isGroup && otherUser ? (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={tc("audioCall")}
+              title={tc("audioCall")}
+              onClick={() => startCall(conversation.id, "audio", otherUser.displayName)}
+            >
+              <Phone />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={tc("videoCall")}
+              title={tc("videoCall")}
+              onClick={() => startCall(conversation.id, "video", otherUser.displayName)}
+            >
+              <Video />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={tc("callHistory")}
+              title={tc("callHistory")}
+              onClick={() => setHistoryOpen(true)}
+            >
+              <History />
+            </Button>
+          </>
+        ) : null}
 
         {isGroup && group ? (
           <Button
@@ -292,6 +332,15 @@ export function ChatWindow({
         onCancelReply={() => setReplyTo(null)}
         onCancelEdit={() => setEditing(null)}
       />
+
+      {!isGroup && otherUser ? (
+        <CallHistoryDialog
+          conversationId={conversation.id}
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          currentUserId={currentUser.id}
+        />
+      ) : null}
 
       {isGroup && group ? (
         <GroupInfoDialog

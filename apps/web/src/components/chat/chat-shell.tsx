@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { ChatWindow } from "@/components/chat/chat-window";
+import { CallManager } from "@/components/calls/call-manager";
 import { ConversationList } from "@/components/chat/conversation-list";
 import { useConversationsQuery } from "@/hooks/use-chat-data";
 import { useChatSocket } from "@/hooks/use-chat-socket";
@@ -73,6 +74,8 @@ export function ChatShell({
           </div>
         )}
       </section>
+
+      <CallManager currentUser={currentUser} />
     </div>
   );
 }
