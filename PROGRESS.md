@@ -1,12 +1,13 @@
 # Khoshgolpo progress
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Current phase
 
-**Phase 3 — group chat: complete. Waiting for owner review before Phase 4.**
+**Phase 4 — 1:1 calls: complete. Waiting for owner review before Phase 5.**
 
-Phase 1 (foundation and auth) and Phase 2 (1:1 chat) were reviewed and approved earlier.
+Phase 1 (foundation and auth), Phase 2 (1:1 chat), and Phase 3 (group chat) were reviewed and
+approved earlier. The Render deployment fix is also included in this phase.
 
 ## Done
 
@@ -109,32 +110,94 @@ Housekeeping:
 - README, `PROGRESS.md`, and both `.env.example` files are up to date for Phase 3.
 - Deployment prep: root `Dockerfile` + `render.yaml` run Next.js and Socket.io in a single container for Render, with a self-ping to `/health` every 14 minutes so the free instance stays awake. A root `netlify.toml` and `apps/socket/Dockerfile` remain for the optional split deployment.
 
+### Phase 4 — 1:1 audio and video calls
+
+Shared package:
+
+- `CallLog` model in the `callLogs` collection with conversation, random room name, starter,
+  mode, status, participants, timestamps, and end reason. Indexes for recent calls per
+  conversation and per participant.
+- Call constants (`MAX_CALL_PARTICIPANTS`, `CALL_RING_TIMEOUT_MS`, `LIVEKIT_TOKEN_TTL_SECONDS`).
+- Call DTOs (`CallSessionDTO`, `CallTokenDTO`, `CallHistoryEntry`, participants, end reasons).
+- Zod schemas for starting a call, call actions, and call-history queries.
+- `serializeCall()` and typed socket events (`call:incoming`, `call:accepted`, `call:updated`,
+  `call:ended`, `call:start`, `call:answer`, `call:decline`, `call:end`, `call:join`,
+  `call:leave`).
+
+Web API:
+
+- `POST /api/calls/[id]/token` — membership-checked and rate-limited LiveKit token with
+  room-scoped publish/subscribe grants. Reads `LIVEKIT_URL` at request time so the single
+  container works without rebuilding, and returns a clear `LIVEKIT_NOT_CONFIGURED` error when
+  credentials are missing.
+- `GET /api/calls?conversationId=` — membership-checked call history, newest first.
+- `liveKitConfig()` helper with credential trimming and `ws`/`wss` validation.
+
+Socket server:
+
+- Call handlers for start, answer, decline, end, join, and leave with Zod validation,
+  membership checks, and per-user rate limits.
+- Ringing is 1:1 only (group calls stay in Phase 5), with one ringing/active call per
+  conversation and a 45-second ring timeout that ends the call as “No answer”.
+- Stale ringing calls left behind by a restart are recovered on the next start attempt.
+- Active calls end when a participant disconnects; `call:*` events fan out only to conversation
+  members.
+
+Web client:
+
+- Zustand call store plus a socket hook for incoming, accepted, updated, and ended events.
+- `CallManager` with incoming and outgoing ringing dialogs, busy handling, and short status
+  banners (declined, no answer, ended, failed).
+- `CallView` built directly on `livekit-client`: microphone and camera toggles, screen sharing,
+  participant tiles with speaking highlights, screen-share layout, call duration, participant
+  count, and automatic teardown.
+- In-call chat panel using the existing message socket and cache.
+- Call history dialog with outgoing/incoming/missed labels, mode icons, dates, and durations.
+- Audio/video/history buttons in direct-chat headers.
+- English and Bangla strings for every call string.
+
+Tests:
+
+- Shared schema tests for call payloads.
+- `liveKitConfig` tests for missing credentials, URL validation, and runtime URL precedence.
+- API tests for authentication, membership, token grants, ended/unknown calls, missing LiveKit
+  configuration, history ordering, and query validation.
+- Socket tests for ringing, accepting, declining, hanging up, duplicate/forbidden/group calls,
+  stale-ring recovery, and disconnect cleanup.
+- Playwright tests for ringing → decline → call history and accept → call view → hang up, using
+  Chromium fake-media flags. The e2e server runs without LiveKit credentials, so the call view
+  reports the “not configured” state instead of joining a real room.
+
+Housekeeping:
+
+- `.env.example`, `render.env.example`, `render.yaml`, `next.config.ts`, `PROGRESS.md`, and
+  `README.md` updated for LiveKit.
+- `NEXT_PUBLIC_*` is no longer required for calls in the single-container deployment.
+
 ## Verification
 
-All commands passed on 2026-12-10:
+All commands passed on 2026-12-11:
 
 ```text
 pnpm lint        # pass
 pnpm typecheck   # pass
-pnpm test        # 92 tests passed (shared 26, web 56, socket 10)
-pnpm test:e2e    # 10 Playwright tests passed
+pnpm test        # 110 tests passed (shared 29, web 66, socket 15)
+pnpm test:e2e    # 12 Playwright tests passed
 pnpm format:check # pass
 pnpm build       # Next.js production build passed
 ```
 
-E2E covers landing/locale switch, protected redirect, register → sign out → sign in, guest sign-in, password mismatch, two-user realtime chat with typing, the guest voice-note restriction, group creation with an invite link, joining and chatting as an invited member, public-group discovery and joining, and the guest group-creation restriction.
+E2E covers landing/locale switch, protected redirect, register → sign out → sign in, guest sign-in, password mismatch, two-user realtime chat with typing, the guest voice-note restriction, group creation with an invite link, joining and chatting as an invited member, public-group discovery and joining, the guest group-creation restriction, call ringing → decline → history, and call accept → hang up.
 
 ## Next
 
-Phase 4 — 1:1 calls:
+Phase 5 — group calls (do not start until the owner approves Phase 4):
 
-- LiveKit token API with conversation-scoped room permissions,
-- ringing from direct chats and incoming-call UI,
-- audio/video modes, mute/camera toggles, screen sharing, join/leave,
-- in-call chat and call logs,
-- fake-media Playwright coverage for join/leave only.
-
-Do not start Phase 4 until the owner approves Phase 3.
+- Allow calls on group conversations with up to 10 participants.
+- Participant grid, join/leave, and screen sharing for groups.
+- Role-based controls so admins can remove a participant.
+- Group ring notifications and call-log entries.
+- LiveKit media join/leave e2e coverage once LiveKit credentials are available.
 
 ## Known issues and notes
 
@@ -149,26 +212,46 @@ Do not start Phase 4 until the owner approves Phase 3.
 - Group read receipts use the existing `readBy` arrays and render a “Read by N” count. This is fine at the 100-member limit but is not optimized for very large groups.
 - Group membership changes update the mirrored conversation immediately. A removed user’s already-open client is not pushed a removal event; their next send is rejected and a reload removes the conversation.
 - Invite links are stored per group with a unique token and optional expiry. Revoked and expired links remain visible to admins with a status label.
-- Google sign-in, Cloudinary, and Atlas still need manual verification with real credentials.
+- Google sign-in, Cloudinary, LiveKit, and Atlas still need manual verification with real credentials.
+- Calls are 1:1 only in this phase; the socket rejects group calls until Phase 5.
+- Call signalling state and ring timers live in the socket process, so run one socket instance.
+  A ringing call left behind by a restart is ended automatically on the next start attempt.
+- The e2e suite does not join a real LiveKit room because it has no credentials. Chromium
+  fake-media flags are configured, so a join/leave spec can be added once credentials exist.
+- Call history shows the latest 20 calls per conversation and has no global “all calls” page.
+- Guests can start and join calls, as required. Screen sharing is unavailable on most mobile
+  browsers and shows the device-error notice.
+- If both users try to start a call at the same time, the second one sees “already a call in
+  this chat”.
 - The single-container build uses a custom Next.js server (`apps/web/server.ts`) so Socket.io and Next share one port. The split deployment still uses `next start`.
 - The custom server binds to `0.0.0.0` on `PORT` (Render uses `10000`) and logs each boot step, so a 502 can be traced from the Render logs.
 - The Render keep-alive pings `/health` every 14 minutes to stay under the free tier's 15-minute idle limit. If the service is stopped manually, only an external cron can start it again.
 - Screenshots are still to be added.
 
-## Manual test checklist for Phase 3
+## Manual test checklist for Phase 4
 
-1. Copy both `.env.example` files and fill in `MONGODB_URI`, `AUTH_SECRET`, `SOCKET_TOKEN_SECRET` (same value in both), and the three Cloudinary variables. Optionally add Google OAuth.
-2. `pnpm dev`, then open <http://localhost:3000>.
-3. Register two full accounts and one guest in separate browser profiles.
-4. As a full account, create a private group with a name and description. Confirm the group conversation opens and the header shows the member count.
-5. Open group info, add the second full account by searching for them, promote them to admin, and confirm both members see the updated list.
-6. Create an invite link with each expiry option, copy it, open it in the second account, preview the group, join, and send a group message. Confirm both windows see it and the sender name appears in the preview.
-7. Sign in as the guest, open Discover groups, join a public group, and send a message. Confirm the guest cannot create a group and cannot join a private invite.
-8. In group info, revoke an invite link and confirm the invite page reports it as revoked. Create a one-day invite and confirm its expiry label.
-9. As the owner, transfer ownership; confirm the old owner becomes an admin and the new owner can change settings. Try leaving as the owner with other members and confirm the transfer warning.
-10. As the last owner, leave the group and confirm the group and its messages are deleted. Confirm a full-account member can leave normally.
-11. Verify reactions, replies, edit/delete, image/voice messages, typing, presence, search, read receipts, and infinite scroll inside the group.
-12. Repeat on a narrow mobile viewport, in dark mode, and in Bangla.
+1. Copy both `.env.example` files and fill in `MONGODB_URI`, `AUTH_SECRET`,
+   `SOCKET_TOKEN_SECRET` (same value in both), the three Cloudinary variables, and
+   `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_URL` from your LiveKit Cloud project.
+2. `pnpm dev`, then open <http://localhost:3000> in two browser profiles (use headphones to
+   avoid echo).
+3. Register two accounts, open a direct chat, and click the audio-call button. Confirm the other
+   profile shows an incoming audio call with the caller’s name.
+4. Accept and confirm both sides connect, the timer runs, mute/unmute works, and the other side
+   hears the change. End the call from one side and confirm it closes on both.
+5. Start a video call, accept, and confirm both cameras show. Toggle the camera, share a screen,
+   and confirm the shared screen replaces the grid layout.
+6. Open the in-call chat, send a message, and confirm it appears both in the call and in the chat
+   history afterwards.
+7. Decline a call and confirm the caller sees “Call declined”. Let a call ring for 45 seconds and
+   confirm both sides see “No answer”.
+8. Disconnect one side (close the tab) during an active call and confirm the other side is told
+   the call ended.
+9. Open call history on both accounts and confirm outgoing/incoming/missed labels, mode icons,
+   dates, and durations.
+10. Try calling while the other user is already in a call and confirm the busy decline. Confirm a
+    third user cannot get a token for the call.
+11. Repeat on a narrow mobile viewport, in dark mode, and in Bangla.
 
 ## Commands
 

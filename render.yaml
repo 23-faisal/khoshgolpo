@@ -41,5 +41,5 @@ services:
         sync: false
       - key: LIVEKIT_API_SECRET
         sync: false
-      - key: NEXT_PUBLIC_LIVEKIT_URL
+      - key: LIVEKIT_URL
         sync: false

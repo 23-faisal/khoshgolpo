@@ -2,7 +2,7 @@
 
 A realtime chat and audio/video calling web app for 1:1 and group conversations, built with a free-tier-friendly stack. Khoshgolpo is a portfolio project targeting 1,000–2,000 users, primarily in Bangladesh.
 
-> **Status:** Phase 3 (group chat) is complete. Calls are coming in Phase 4.
+> **Status:** Phase 4 (1:1 audio/video calls) is complete. Group calls are coming in Phase 5.
 
 ## Tech stack
 
@@ -15,7 +15,7 @@ A realtime chat and audio/video calling web app for 1:1 and group conversations,
 | Auth     | Auth.js v5 (email/password, Google, guest)                |
 | Database | MongoDB Atlas + Mongoose                                  |
 | Realtime | Express + Socket.io (`apps/socket`)                       |
-| Calls    | LiveKit Cloud (later phase)                               |
+| Calls    | LiveKit Cloud (`livekit-client`, `livekit-server-sdk`)    |
 | Uploads  | Cloudinary (signed direct uploads)                        |
 | Tests    | Vitest (unit/API), Playwright (e2e)                       |
 
@@ -43,13 +43,12 @@ flowchart LR
   W -->|OAuth| G[Google]
   W <-->|Socket.io| S[Socket.io server]
   S --> M
-  W -->|short-lived tokens| L[LiveKit Cloud]
+  W -->|room tokens| L[LiveKit Cloud]
   W -->|signed uploads| C[Cloudinary]
-
-  style L stroke-dasharray: 5 5
+  U <-->|WebRTC media| L
 ```
 
-LiveKit is planned for a later phase. Through Phase 3, the web app talks to MongoDB, Cloudinary (signed uploads), and the Socket.io server.
+Socket.io carries call signalling (ringing, accept, decline, end), while the browser joins the LiveKit room with a short-lived token issued by the Next.js API. Call logs are stored in MongoDB.
 
 ## Prerequisites
 
@@ -92,6 +91,9 @@ pnpm dev
 | web    | `CLOUDINARY_CLOUD_NAME`  | Cloudinary cloud name                                               |
 | web    | `CLOUDINARY_API_KEY`     | Cloudinary API key (used to sign browser uploads)                   |
 | web    | `CLOUDINARY_API_SECRET`  | Cloudinary API secret                                               |
+| web    | `LIVEKIT_API_KEY`        | LiveKit Cloud API key (Project settings → Keys)                     |
+| web    | `LIVEKIT_API_SECRET`     | LiveKit Cloud API secret                                            |
+| web    | `LIVEKIT_URL`            | `wss://<project>.livekit.cloud`, returned to the browser at runtime |
 | socket | `PORT`                   | `4000`                                                              |
 | socket | `CLIENT_ORIGIN`          | `http://localhost:3000`                                             |
 | socket | `MONGODB_URI`            | Same database as the web app                                        |
@@ -105,9 +107,10 @@ Optional:
 - `CRON_SECRET` — protects `GET /api/internal/cleanup-guests` in production.
 - `MONGODB_URI_E2E` — reserved for an Atlas-based test database. The included e2e suite runs against an in-memory MongoDB by default.
 
-Later phases:
-
-- LiveKit: `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `NEXT_PUBLIC_LIVEKIT_URL`
+Calls need a free LiveKit Cloud project. Copy its key, secret, and WebSocket URL into
+`LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_URL`. `NEXT_PUBLIC_LIVEKIT_URL`
+is only used by the split deployment, where the URL must be known at build time; the
+single-container deployment reads `LIVEKIT_URL` at request time.
 
 ### MongoDB Atlas
 
@@ -162,6 +165,16 @@ If Google credentials are absent, the app still works with email/password and gu
 - **Group messaging** — all Phase 2 features work in groups: text, images, voice notes, reactions, replies, edit/delete, search, infinite scroll, typing, presence, and read receipts. Own messages show “Read by N” in groups and group previews include the sender name.
 - **Consistency** — `Group.memberships` is canonical; the group conversation mirrors it for socket delivery and authorization. Removing a member stops future delivery and sending immediately.
 - **Cleanup** — when the last owner leaves as the only member, the group, conversation, and messages are deleted together.
+
+## Audio and video calls
+
+- **Start a call** — 1:1 chats have audio and video buttons in the header. The callee gets a full-screen ringing dialog anywhere in the app.
+- **Ringing** — calls ring for 45 seconds, then end as “No answer”. Declining, hanging up, or disconnecting ends the call for both sides.
+- **In-call controls** — mute/unmute, camera on/off (video calls), screen sharing, in-call chat, participant count, and the call timer.
+- **Authorization** — the socket server checks conversation membership on every call event, and `POST /api/calls/[id]/token` issues a LiveKit token only to members of the conversation that owns the call. Room names are random and never reused.
+- **Call logs** — every call is stored in the `callLogs` collection with its mode, timing, participants, and end reason. The chat header opens a call-history dialog with outgoing, incoming, and missed labels.
+- **One call at a time** — a direct conversation can only have one ringing or active call, and a stale ringing call (for example after a restart) is recovered automatically.
+- **Devices** — the browser asks for microphone/camera permission when a call starts. If access fails, the call continues with a clear notice instead of crashing.
 
 ## Scripts
 
@@ -220,6 +233,9 @@ The repository ships a root `Dockerfile` and `render.yaml` that run **Next.js an
    | `CLOUDINARY_API_SECRET` | Cloudinary API secret                                              |
    | `AUTH_GOOGLE_ID`        | Optional — Google OAuth client ID                                  |
    | `AUTH_GOOGLE_SECRET`    | Optional — Google OAuth client secret                              |
+   | `LIVEKIT_API_KEY`       | LiveKit API key                                                    |
+   | `LIVEKIT_API_SECRET`    | LiveKit API secret                                                 |
+   | `LIVEKIT_URL`           | `wss://<project>.livekit.cloud`                                    |
 
    `AUTH_SECRET`, `SOCKET_TOKEN_SECRET`, and `CRON_SECRET` are generated by the blueprint. `AUTH_TRUST_HOST=true` is already set.
 
@@ -338,24 +354,24 @@ docker run --env-file apps/socket/.env -p 4000:4000 khoshgolpo-socket
    - **Publish directory:** `apps/web/.next`
 4. Add these environment variables under **Project configuration → Environment variables**:
 
-   | Variable                  | Value                                                   |
-   | ------------------------- | ------------------------------------------------------- |
-   | `MONGODB_URI`             | Same Atlas string as the socket server                  |
-   | `AUTH_SECRET`             | `openssl rand -base64 32`                               |
-   | `AUTH_URL`                | `https://<your-site>.netlify.app`                       |
-   | `AUTH_TRUST_HOST`         | `true`                                                  |
-   | `NEXT_PUBLIC_APP_URL`     | `https://<your-site>.netlify.app`                       |
-   | `NEXT_PUBLIC_SOCKET_URL`  | `https://<your-socket-host>` (https, no trailing slash) |
-   | `SOCKET_TOKEN_SECRET`     | Same value as the socket server                         |
-   | `CLOUDINARY_CLOUD_NAME`   | Cloudinary cloud name                                   |
-   | `CLOUDINARY_API_KEY`      | Cloudinary API key                                      |
-   | `CLOUDINARY_API_SECRET`   | Cloudinary API secret                                   |
-   | `CRON_SECRET`             | Random string for the guest cleanup endpoint            |
-   | `AUTH_GOOGLE_ID`          | Optional — Google OAuth client ID                       |
-   | `AUTH_GOOGLE_SECRET`      | Optional — Google OAuth client secret                   |
-   | `LIVEKIT_API_KEY`         | Phase 4 — LiveKit key                                   |
-   | `LIVEKIT_API_SECRET`      | Phase 4 — LiveKit secret                                |
-   | `NEXT_PUBLIC_LIVEKIT_URL` | Phase 4 — `wss://<project>.livekit.cloud`               |
+   | Variable                 | Value                                                   |
+   | ------------------------ | ------------------------------------------------------- |
+   | `MONGODB_URI`            | Same Atlas string as the socket server                  |
+   | `AUTH_SECRET`            | `openssl rand -base64 32`                               |
+   | `AUTH_URL`               | `https://<your-site>.netlify.app`                       |
+   | `AUTH_TRUST_HOST`        | `true`                                                  |
+   | `NEXT_PUBLIC_APP_URL`    | `https://<your-site>.netlify.app`                       |
+   | `NEXT_PUBLIC_SOCKET_URL` | `https://<your-socket-host>` (https, no trailing slash) |
+   | `SOCKET_TOKEN_SECRET`    | Same value as the socket server                         |
+   | `CLOUDINARY_CLOUD_NAME`  | Cloudinary cloud name                                   |
+   | `CLOUDINARY_API_KEY`     | Cloudinary API key                                      |
+   | `CLOUDINARY_API_SECRET`  | Cloudinary API secret                                   |
+   | `CRON_SECRET`            | Random string for the guest cleanup endpoint            |
+   | `AUTH_GOOGLE_ID`         | Optional — Google OAuth client ID                       |
+   | `AUTH_GOOGLE_SECRET`     | Optional — Google OAuth client secret                   |
+   | `LIVEKIT_API_KEY`        | LiveKit API key                                         |
+   | `LIVEKIT_API_SECRET`     | LiveKit API secret                                      |
+   | `LIVEKIT_URL`            | `wss://<project>.livekit.cloud`                         |
 
    `NEXT_PUBLIC_*` values are baked in at build time; change them and redeploy.
 
