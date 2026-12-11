@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CallLog, Conversation, User, type UserDocument } from "@khoshgolpo/shared/server";
+import { CallLog, Conversation, Group, User, type UserDocument } from "@khoshgolpo/shared/server";
 import { Types } from "mongoose";
 
 import { clearTestDB, startTestDB, stopTestDB } from "@/test/mongo";
@@ -14,7 +14,7 @@ import { GET as historyRoute } from "@/app/api/calls/route";
 
 beforeAll(async () => {
   await startTestDB();
-  await Promise.all([User.init(), Conversation.init(), CallLog.init()]);
+  await Promise.all([User.init(), Conversation.init(), Group.init(), CallLog.init()]);
 });
 afterAll(stopTestDB);
 beforeEach(async () => {
@@ -47,6 +47,30 @@ async function makeConversation(a: UserDocument, b: UserDocument) {
     directKey: [a._id.toString(), b._id.toString()].sort().join(":"),
     members: [{ userId: a._id }, { userId: b._id }],
   });
+}
+
+async function makeGroupConversation(owner: UserDocument, members: UserDocument[]) {
+  const metadata = [owner, ...members].map((user, index) => ({
+    userId: user._id,
+    role: index === 0 ? ("owner" as const) : ("member" as const),
+  }));
+
+  const group = await Group.create({
+    name: "Call group",
+    visibility: "private",
+    ownerId: owner._id,
+    memberships: metadata,
+  });
+  const conversation = await Conversation.create({
+    type: "group",
+    groupId: group._id,
+    members: metadata,
+  });
+
+  group.conversationId = conversation._id;
+  await group.save();
+
+  return { group, conversation };
 }
 
 async function makeCall(
@@ -200,5 +224,107 @@ describe("call API routes", () => {
 
     expect((await getHistory("conversationId=nope")).status).toBe(400);
     expect((await getHistory("limit=5")).status).toBe(400);
+  });
+
+  it("issues group call tokens with the room participant limit", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const { conversation } = await makeGroupConversation(alice, [bob]);
+    const call = await makeCall(conversation, alice, {
+      conversationType: "group",
+      conversationName: "Call group",
+      participants: [{ userId: alice._id, displayName: alice.displayName, joinedAt: new Date() }],
+    });
+
+    authenticate(bob);
+    const response = await postToken(call._id.toString());
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as { token: string };
+    const payload = decodeJwtPayload(body.token);
+    expect(payload.video).toMatchObject({ room: call.roomName, roomJoin: true });
+    expect(payload.roomConfig).toMatchObject({ maxParticipants: 10 });
+  });
+
+  it("fills a group call up to ten participants", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const { conversation } = await makeGroupConversation(alice, [bob]);
+    const call = await makeCall(conversation, alice, {
+      conversationType: "group",
+      conversationName: "Call group",
+      participants: Array.from({ length: 10 }, (_, index) => ({
+        userId: new Types.ObjectId(),
+        displayName: `Member ${index}`,
+        joinedAt: new Date(),
+      })),
+    });
+
+    authenticate(bob);
+    const full = await postToken(call._id.toString());
+    expect(full.status).toBe(409);
+    expect(await full.json()).toEqual({ error: "CALL_FULL" });
+
+    // A slot opens when someone leaves, and an already-joined member may reconnect.
+    await CallLog.updateOne({ _id: call._id }, { $set: { "participants.0.leftAt": new Date() } });
+    expect((await postToken(call._id.toString())).status).toBe(200);
+
+    await CallLog.updateOne(
+      { _id: call._id },
+      {
+        $push: {
+          participants: {
+            userId: bob._id,
+            displayName: bob.displayName,
+            joinedAt: new Date(),
+          },
+        },
+      },
+    );
+    expect((await postToken(call._id.toString())).status).toBe(200);
+  });
+
+  it("blocks members removed from the call", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const { conversation } = await makeGroupConversation(alice, [bob]);
+    const call = await makeCall(conversation, alice, {
+      conversationType: "group",
+      conversationName: "Call group",
+      removedUserIds: [bob._id],
+    });
+
+    authenticate(bob);
+    const response = await postToken(call._id.toString());
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "REMOVED" });
+
+    authenticate(alice);
+    expect((await postToken(call._id.toString())).status).toBe(200);
+  });
+
+  it("includes the conversation context in call history", async () => {
+    const alice = await makeUser("Alice");
+    const bob = await makeUser("Bob");
+    const { conversation } = await makeGroupConversation(alice, [bob]);
+    await makeCall(conversation, alice, {
+      conversationType: "group",
+      conversationName: "Call group",
+      status: "ended",
+      endedAt: new Date(),
+      endReason: "ended",
+    });
+
+    authenticate(bob);
+    const response = await getHistory(`conversationId=${conversation._id.toString()}`);
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as {
+      calls: { conversationType: string; conversationName: string }[];
+    };
+    expect(body.calls[0]).toMatchObject({
+      conversationType: "group",
+      conversationName: "Call group",
+    });
   });
 });

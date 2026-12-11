@@ -231,7 +231,14 @@
     "connectionFailed": "Could not connect to the call.",
     "you": "You",
     "screenShare": "Screen share",
-    "callMessagePlaceholder": "Message while you talk"
+    "callMessagePlaceholder": "Message while you talk",
+    "incomingGroupAudioCall": "{name} is calling the group",
+    "incomingGroupVideoCall": "{name} started a group video call",
+    "groupCall": "Group call",
+    "leaveCall": "Leave call",
+    "removeParticipant": "Remove {name} from the call",
+    "removedFromCall": "You were removed from the call.",
+    "callFull": "This call is full."
   },
   "errors": {
     "notFoundTitle": "Page not found",

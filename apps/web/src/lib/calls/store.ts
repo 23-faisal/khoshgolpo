@@ -5,7 +5,8 @@ import { create } from "zustand";
 
 import { getChatSocket } from "@/lib/chat/socket";
 
-export type CallNotice = "callEnded" | "callDeclined" | "noAnswer" | "connectionFailed";
+export type CallNotice =
+  "callEnded" | "callDeclined" | "noAnswer" | "connectionFailed" | "removedFromCall";
 
 interface CallState {
   incoming: CallSessionDTO | null;
@@ -24,6 +25,8 @@ interface CallState {
   markAccepted: (call: CallSessionDTO) => void;
   updateCall: (call: CallSessionDTO) => void;
   markEnded: (callId: string, reason: string) => void;
+  markRemoved: (callId: string) => void;
+  removeParticipant: (userId: string) => void;
   clearError: () => void;
   clearNotice: () => void;
 }
@@ -53,12 +56,20 @@ export const useCallStore = create<CallState>((set, get) => ({
     set({ error: null, notice: null });
     socket.emit("call:start", { conversationId, mode }, (ack) => {
       if (ack.ok) {
-        set({
-          outgoing: ack.data.call,
-          outgoingPeerName: peerName,
-          error: null,
-          notice: null,
-        });
+        const call = ack.data.call;
+
+        // Group calls open the room immediately for the starter; direct calls
+        // wait in the ringing dialog until the other side answers.
+        set(
+          call.conversationType === "group"
+            ? { active: call, outgoing: null, outgoingPeerName: null, error: null, notice: null }
+            : {
+                outgoing: call,
+                outgoingPeerName: peerName,
+                error: null,
+                notice: null,
+              },
+        );
       } else {
         set({ error: ack.error });
       }
@@ -100,7 +111,14 @@ export const useCallStore = create<CallState>((set, get) => ({
       notice: "callEnded",
     });
 
-    if (call) getChatSocket().emit("call:end", { callId: call.id });
+    if (!call) return;
+
+    // Leaving a group call keeps it running for the remaining participants.
+    if (call.conversationType === "group") {
+      getChatSocket().emit("call:leave", { callId: call.id });
+    } else {
+      getChatSocket().emit("call:end", { callId: call.id });
+    }
   },
 
   receiveIncoming: (call) => {
@@ -148,6 +166,30 @@ export const useCallStore = create<CallState>((set, get) => ({
       outgoing: state.outgoing?.id === callId ? null : state.outgoing,
       outgoingPeerName: state.outgoing?.id === callId ? null : state.outgoingPeerName,
       notice: reasonNotice(reason),
+    });
+  },
+
+  markRemoved: (callId) => {
+    const state = get();
+    const wasInCall =
+      state.active?.id === callId || state.outgoing?.id === callId || state.incoming?.id === callId;
+    if (!wasInCall) return;
+
+    set({
+      incoming: null,
+      active: null,
+      outgoing: null,
+      outgoingPeerName: null,
+      notice: "removedFromCall",
+    });
+  },
+
+  removeParticipant: (userId) => {
+    const call = get().active;
+    if (!call) return;
+
+    getChatSocket().emit("call:remove", { callId: call.id, userId }, (ack) => {
+      if (!ack.ok) set({ error: ack.error });
     });
   },
 

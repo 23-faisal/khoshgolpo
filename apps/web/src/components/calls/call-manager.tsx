@@ -6,11 +6,15 @@ import { useTranslations } from "next-intl";
 
 import { UserAvatar } from "@/components/chat/user-avatar";
 import { CallView } from "@/components/calls/call-view";
+import { useConversationsQuery } from "@/hooks/use-chat-data";
 import { useCallSocket } from "@/hooks/use-call-socket";
 import { useCallStore } from "@/lib/calls/store";
 
 const ERROR_KEYS = {
   CALL_IN_PROGRESS: "callInProgress",
+  CALL_FULL: "callFull",
+  REMOVED: "removedFromCall",
+  NOT_IN_CALL: "notAllowed",
   LIVEKIT_NOT_CONFIGURED: "notConfigured",
   RATE_LIMITED: "rateLimited",
   FORBIDDEN: "notAllowed",
@@ -40,6 +44,8 @@ export function CallManager({
   const acceptIncoming = useCallStore((state) => state.acceptIncoming);
   const declineIncoming = useCallStore((state) => state.declineIncoming);
   const endActive = useCallStore((state) => state.endActive);
+  const removeParticipant = useCallStore((state) => state.removeParticipant);
+  const conversationsQuery = useConversationsQuery();
 
   useEffect(() => {
     if (!notice) return;
@@ -60,14 +66,34 @@ export function CallManager({
     active?.startedByName ??
     "";
 
+  const activeConversation = conversationsQuery.data?.conversations.find(
+    (conversation) => conversation.id === active?.conversationId,
+  );
+  const activeTitle =
+    active?.conversationType === "group" ? active.conversationName : activePeerName;
+  const canModerate =
+    activeConversation?.type === "group" &&
+    (activeConversation.group?.myRole === "owner" || activeConversation.group?.myRole === "admin");
+
+  const incomingGroup = incoming?.conversationType === "group";
+
   const toast = error ? t(errorKey(error)) : notice ? t(notice) : null;
 
   return (
     <>
       {incoming ? (
         <CallDialog
-          name={incoming.startedByName}
-          title={t(incoming.mode === "video" ? "incomingVideoCall" : "incomingAudioCall")}
+          name={incomingGroup ? incoming.conversationName : incoming.startedByName}
+          title={t(
+            incomingGroup
+              ? incoming.mode === "video"
+                ? "incomingGroupVideoCall"
+                : "incomingGroupAudioCall"
+              : incoming.mode === "video"
+                ? "incomingVideoCall"
+                : "incomingAudioCall",
+            { name: incoming.startedByName },
+          )}
           mode={incoming.mode}
         >
           <button
@@ -117,8 +143,10 @@ export function CallManager({
       {active ? (
         <CallView
           call={active}
-          peerName={activePeerName}
+          title={activeTitle}
           currentUser={currentUser}
+          canModerate={canModerate}
+          onRemoveParticipant={removeParticipant}
           onEnded={endActive}
         />
       ) : null}

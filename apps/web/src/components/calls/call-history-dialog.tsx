@@ -68,7 +68,13 @@ function CallRow({
   const outgoing = call.startedBy === currentUserId;
   const missed = !call.answeredAt;
   const label =
-    missed && !outgoing ? t("missedCall") : outgoing ? t("outgoingCall") : t("incomingCall");
+    call.conversationType === "group"
+      ? t("groupCall")
+      : missed && !outgoing
+        ? t("missedCall")
+        : outgoing
+          ? t("outgoingCall")
+          : t("incomingCall");
   const statusText = missed
     ? t("callNotAnswered")
     : call.endedAt
@@ -91,7 +97,12 @@ function CallRow({
 
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{label}</p>
-        <p className="text-muted-foreground text-xs">{formattedDate}</p>
+        <p className="text-muted-foreground text-xs">
+          {formattedDate}
+          {call.conversationType === "group"
+            ? ` · ${t("participants", { count: call.participants.length })}`
+            : ""}
+        </p>
       </div>
 
       <div className="text-muted-foreground flex shrink-0 items-center gap-2 text-xs">

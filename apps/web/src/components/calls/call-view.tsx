@@ -9,6 +9,7 @@ import {
   Monitor,
   MonitorOff,
   PhoneOff,
+  UserMinus,
   Video,
   VideoOff,
 } from "lucide-react";
@@ -80,13 +81,17 @@ function formatDuration(totalSeconds: number): string {
 
 export function CallView({
   call,
-  peerName,
+  title,
   currentUser,
+  canModerate,
+  onRemoveParticipant,
   onEnded,
 }: {
   call: CallSessionDTO;
-  peerName: string;
+  title: string;
   currentUser: { id: string; displayName: string };
+  canModerate: boolean;
+  onRemoveParticipant: (userId: string) => void;
   onEnded: () => void;
 }) {
   const t = useTranslations("calls");
@@ -250,7 +255,7 @@ export function CallView({
     >
       <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{peerName || t("call")}</p>
+          <p className="truncate text-sm font-semibold">{title || t("call")}</p>
           <p className="text-xs text-white/60">
             {status === "connecting"
               ? t("connecting")
@@ -292,16 +297,36 @@ export function CallView({
         ) : screenView ? (
           <div className="flex h-full flex-col gap-2 p-2 sm:p-3">
             <ScreenTile view={screenView} label={t("screenShare")} />
-            <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid shrink-0 grid-cols-3 gap-2 sm:grid-cols-5">
               {participants.map((participant) => (
-                <VideoTile key={participant.identity} view={participant} you={t("you")} />
+                <VideoTile
+                  key={participant.identity}
+                  view={participant}
+                  you={t("you")}
+                  onRemove={
+                    canModerate && !participant.isLocal
+                      ? () => onRemoveParticipant(participant.identity)
+                      : undefined
+                  }
+                  removeLabel={t("removeParticipant", { name: participant.name })}
+                />
               ))}
             </div>
           </div>
         ) : (
-          <div className="grid h-full auto-rows-fr grid-cols-1 gap-2 p-2 sm:grid-cols-2 sm:p-3">
+          <div className="grid h-full auto-rows-fr grid-cols-2 gap-2 p-2 md:grid-cols-3 md:p-3">
             {participants.map((participant) => (
-              <VideoTile key={participant.identity} view={participant} you={t("you")} />
+              <VideoTile
+                key={participant.identity}
+                view={participant}
+                you={t("you")}
+                onRemove={
+                  canModerate && !participant.isLocal
+                    ? () => onRemoveParticipant(participant.identity)
+                    : undefined
+                }
+                removeLabel={t("removeParticipant", { name: participant.name })}
+              />
             ))}
           </div>
         )}
@@ -349,8 +374,8 @@ export function CallView({
         <button
           type="button"
           onClick={onEnded}
-          aria-label={t("endCall")}
-          title={t("endCall")}
+          aria-label={t(call.conversationType === "group" ? "leaveCall" : "endCall")}
+          title={t(call.conversationType === "group" ? "leaveCall" : "endCall")}
           className="grid size-12 place-items-center rounded-full bg-red-600 text-white transition hover:bg-red-500"
         >
           <PhoneOff />
@@ -398,7 +423,17 @@ function ControlButton({
   );
 }
 
-function VideoTile({ view, you }: { view: ParticipantView; you: string }) {
+function VideoTile({
+  view,
+  you,
+  onRemove,
+  removeLabel,
+}: {
+  view: ParticipantView;
+  you: string;
+  onRemove?: () => void;
+  removeLabel?: string;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -432,6 +467,18 @@ function VideoTile({ view, you }: { view: ParticipantView; you: string }) {
           <UserAvatar name={view.name} size={64} />
         </div>
       )}
+
+      {onRemove ? (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={removeLabel}
+          title={removeLabel}
+          className="absolute end-2 top-2 grid size-8 place-items-center rounded-full bg-black/60 text-white transition hover:bg-red-600"
+        >
+          <UserMinus className="size-4" />
+        </button>
+      ) : null}
 
       <span className="absolute start-2 bottom-2 max-w-[80%] truncate rounded bg-black/50 px-2 py-0.5 text-xs">
         {view.name}

@@ -197,16 +197,48 @@ export function ChatWindow({
         ) : null}
 
         {isGroup && group ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={t("groupInfo")}
-            title={t("groupInfo")}
-            onClick={() => setInfoOpen(true)}
-          >
-            <Info />
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={tc("audioCall")}
+              title={tc("audioCall")}
+              onClick={() => startCall(conversation.id, "audio", group.name)}
+            >
+              <Phone />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={tc("videoCall")}
+              title={tc("videoCall")}
+              onClick={() => startCall(conversation.id, "video", group.name)}
+            >
+              <Video />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={tc("callHistory")}
+              title={tc("callHistory")}
+              onClick={() => setHistoryOpen(true)}
+            >
+              <History />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("groupInfo")}
+              title={t("groupInfo")}
+              onClick={() => setInfoOpen(true)}
+            >
+              <Info />
+            </Button>
+          </>
         ) : null}
 
         <Button
@@ -333,7 +365,7 @@ export function ChatWindow({
         onCancelEdit={() => setEditing(null)}
       />
 
-      {!isGroup && otherUser ? (
+      {!isGroup || group ? (
         <CallHistoryDialog
           conversationId={conversation.id}
           open={historyOpen}

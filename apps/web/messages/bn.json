@@ -231,7 +231,14 @@
     "connectionFailed": "কলে সংযুক্ত হওয়া যায়নি।",
     "you": "আপনি",
     "screenShare": "স্ক্রিন শেয়ার",
-    "callMessagePlaceholder": "কথা বলার সময় বার্তা দিন"
+    "callMessagePlaceholder": "কথা বলার সময় বার্তা দিন",
+    "incomingGroupAudioCall": "{name} গ্রুপে কল করছেন",
+    "incomingGroupVideoCall": "{name} গ্রুপ ভিডিও কল শুরু করেছেন",
+    "groupCall": "গ্রুপ কল",
+    "leaveCall": "কল ছেড়ে দিন",
+    "removeParticipant": "{name}-কে কল থেকে সরিয়ে দিন",
+    "removedFromCall": "আপনাকে কল থেকে সরিয়ে দেওয়া হয়েছে।",
+    "callFull": "এই কলটি পূর্ণ।"
   },
   "errors": {
     "notFoundTitle": "পাতা পাওয়া যায়নি",

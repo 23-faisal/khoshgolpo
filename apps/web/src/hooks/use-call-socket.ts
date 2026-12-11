@@ -16,17 +16,20 @@ export function useCallSocket(): void {
     const onUpdated = ({ call }: { call: CallSessionDTO }) => store.updateCall(call);
     const onEnded = ({ callId, reason }: { callId: string; reason: string }) =>
       store.markEnded(callId, reason);
+    const onRemoved = ({ callId }: { callId: string }) => store.markRemoved(callId);
 
     socket.on("call:incoming", onIncoming);
     socket.on("call:accepted", onAccepted);
     socket.on("call:updated", onUpdated);
     socket.on("call:ended", onEnded);
+    socket.on("call:removed", onRemoved);
 
     return () => {
       socket.off("call:incoming", onIncoming);
       socket.off("call:accepted", onAccepted);
       socket.off("call:updated", onUpdated);
       socket.off("call:ended", onEnded);
+      socket.off("call:removed", onRemoved);
     };
   }, []);
 }
