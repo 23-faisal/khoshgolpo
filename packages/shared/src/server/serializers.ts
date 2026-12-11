@@ -1,3 +1,4 @@
+import type { CallEndReason, CallSessionDTO } from "../types/call";
 import type {
   ChatUserSummary,
   ConversationDTO,
@@ -7,7 +8,7 @@ import type {
   MessageReplyPreview,
 } from "../types/chat";
 import type { GroupDTO, GroupInviteDTO, GroupMemberDTO, GroupSummary } from "../types/group";
-import type { GroupRole } from "../types/user";
+import type { CallMode, GroupRole } from "../types/user";
 
 interface ObjectIdLike {
   toString(): string;
@@ -296,5 +297,51 @@ export function serializeConversation(
     lastMessage: serializeLastMessage(conversation),
     unreadCount,
     updatedAt: (conversation.updatedAt ?? conversation.createdAt ?? new Date()).toISOString(),
+  };
+}
+
+export interface LeanCallParticipant {
+  userId: ObjectIdLike;
+  displayName?: string | null;
+  joinedAt?: Date | string | null;
+  leftAt?: Date | string | null;
+}
+
+export interface LeanCall {
+  _id: ObjectIdLike;
+  conversationId: ObjectIdLike;
+  roomName?: string | null;
+  startedBy: ObjectIdLike;
+  startedByName?: string | null;
+  mode?: CallMode | null;
+  status?: "ringing" | "active" | "ended" | null;
+  participants?: LeanCallParticipant[] | null;
+  startedAt?: Date | string | null;
+  answeredAt?: Date | string | null;
+  endedAt?: Date | string | null;
+  endedBy?: ObjectIdLike | null;
+  endReason?: CallEndReason | null;
+}
+
+export function serializeCall(call: LeanCall): CallSessionDTO {
+  return {
+    id: call._id.toString(),
+    conversationId: call.conversationId.toString(),
+    roomName: call.roomName ?? "",
+    mode: call.mode === "video" ? "video" : "audio",
+    status: call.status ?? "ringing",
+    startedBy: call.startedBy.toString(),
+    startedByName: call.startedByName ?? "Unknown",
+    participants: (call.participants ?? []).map((participant) => ({
+      userId: participant.userId.toString(),
+      displayName: participant.displayName ?? "Unknown",
+      joinedAt: iso(participant.joinedAt),
+      leftAt: iso(participant.leftAt),
+    })),
+    startedAt: iso(call.startedAt) ?? new Date().toISOString(),
+    answeredAt: iso(call.answeredAt),
+    endedAt: iso(call.endedAt),
+    endedBy: call.endedBy ? call.endedBy.toString() : undefined,
+    endReason: call.endReason ?? undefined,
   };
 }

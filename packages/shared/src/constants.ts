@@ -33,3 +33,7 @@ export const VOICE_MIME_TYPES = [
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
 export const MESSAGE_PAGE_LIMIT = Math.min(MESSAGE_PAGE_SIZE, 50);
+
+export const MAX_CALL_PARTICIPANTS = 10;
+export const CALL_RING_TIMEOUT_MS = 45_000;
+export const LIVEKIT_TOKEN_TTL_SECONDS = 60 * 60;

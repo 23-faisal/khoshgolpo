@@ -1,3 +1,4 @@
+import type { CallSessionDTO } from "./call";
 import type { MessageDTO, PresenceSnapshot, SocketAck } from "./chat";
 
 export interface PresenceUpdate {
@@ -34,6 +35,10 @@ export interface ServerToClientEvents {
   "message:deleted": (payload: MessageDeletedUpdate) => void;
   "message:read": (payload: ReadUpdate) => void;
   "typing:update": (payload: TypingUpdate) => void;
+  "call:incoming": (payload: { call: CallSessionDTO }) => void;
+  "call:accepted": (payload: { call: CallSessionDTO }) => void;
+  "call:updated": (payload: { call: CallSessionDTO }) => void;
+  "call:ended": (payload: { callId: string; conversationId: string; reason: string }) => void;
 }
 
 export interface ClientToServerEvents {
@@ -61,4 +66,16 @@ export interface ClientToServerEvents {
   "message:read": (payload: unknown, ack?: (result: SocketAck<{ readAt: string }>) => void) => void;
   "typing:start": (payload: unknown) => void;
   "typing:stop": (payload: unknown) => void;
+  "call:start": (
+    payload: unknown,
+    ack?: (result: SocketAck<{ call: CallSessionDTO }>) => void,
+  ) => void;
+  "call:answer": (
+    payload: unknown,
+    ack?: (result: SocketAck<{ call: CallSessionDTO }>) => void,
+  ) => void;
+  "call:decline": (payload: unknown, ack?: (result: SocketAck<{ callId: string }>) => void) => void;
+  "call:end": (payload: unknown, ack?: (result: SocketAck<{ callId: string }>) => void) => void;
+  "call:join": (payload: unknown, ack?: (result: SocketAck<{ callId: string }>) => void) => void;
+  "call:leave": (payload: unknown, ack?: (result: SocketAck<{ callId: string }>) => void) => void;
 }
