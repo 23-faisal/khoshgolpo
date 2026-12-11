@@ -2,7 +2,7 @@ import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { io as createClient, type Socket } from "socket.io-client";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CallLog,
   Conversation,
@@ -15,6 +15,7 @@ import {
 } from "@khoshgolpo/shared/server";
 import {
   CALL_RING_TIMEOUT_MS,
+  MAX_CALL_PARTICIPANTS,
   type CallSessionDTO,
   type MessageDTO,
   type SocketAck,
@@ -29,6 +30,14 @@ import { resetSocketRateLimit } from "./rate-limit.js";
 import type { ChatServer } from "./types.js";
 
 const secret = process.env.SOCKET_TOKEN_SECRET ?? "";
+
+const { removeLiveKitParticipantMock } = vi.hoisted(() => ({
+  removeLiveKitParticipantMock: vi.fn(),
+}));
+
+vi.mock("./livekit.js", () => ({
+  removeLiveKitParticipant: removeLiveKitParticipantMock,
+}));
 
 let mongod: MongoMemoryServer;
 let httpServer: HttpServer;
@@ -65,6 +74,7 @@ beforeEach(async () => {
   resetPresence();
   resetSocketRateLimit();
   resetCallTimers();
+  removeLiveKitParticipantMock.mockReset();
   await Promise.all([
     User.deleteMany({}),
     Conversation.deleteMany({}),
@@ -214,6 +224,17 @@ function endCall(client: Socket, payload: unknown): Promise<SocketAck<{ callId: 
 
 function joinCall(client: Socket, payload: unknown): Promise<SocketAck<{ callId: string }>> {
   return new Promise((resolve) => client.emit("call:join", payload, resolve));
+}
+
+function leaveCall(client: Socket, payload: unknown): Promise<SocketAck<{ callId: string }>> {
+  return new Promise((resolve) => client.emit("call:leave", payload, resolve));
+}
+
+function removeParticipant(
+  client: Socket,
+  payload: unknown,
+): Promise<SocketAck<{ callId: string; userId: string }>> {
+  return new Promise((resolve) => client.emit("call:remove", payload, resolve));
 }
 
 describe("socket chat", () => {
@@ -575,12 +596,11 @@ describe("socket calls", () => {
     expect(stored?.endReason).toBe("declined");
   });
 
-  it("blocks strangers, group calls, and duplicate calls", async () => {
+  it("blocks strangers and duplicate calls", async () => {
     const alice = await makeUser("Alice");
     const bob = await makeUser("Bob");
     const stranger = await makeUser("Stranger");
     const conversation = await makeConversation(alice, bob);
-    const { conversation: groupConversation } = await makeGroupConversation(alice, [bob]);
 
     const [aliceSocket, bobSocket, strangerSocket] = await Promise.all([
       connect(await tokenFor(alice)),
@@ -593,12 +613,6 @@ describe("socket calls", () => {
       mode: "audio",
     });
     expect(forbidden).toEqual({ ok: false, error: "FORBIDDEN" });
-
-    const groupCall = await startCall(aliceSocket, {
-      conversationId: groupConversation._id.toString(),
-      mode: "video",
-    });
-    expect(groupCall).toEqual({ ok: false, error: "FORBIDDEN" });
 
     const first = await startCall(aliceSocket, {
       conversationId: conversation._id.toString(),
@@ -675,5 +689,192 @@ describe("socket calls", () => {
     expect(stored?.status).toBe("ended");
     expect(stored?.endReason).toBe("ended");
     expect(stored?.endedAt).toBeInstanceOf(Date);
+  });
+
+  it("rings a group and keeps it running when one participant leaves", async () => {
+    const owner = await makeUser("Owner");
+    const member = await makeUser("Member");
+    const other = await makeUser("Other");
+    const { conversation } = await makeGroupConversation(owner, [member, other]);
+
+    const [ownerSocket, memberSocket, otherSocket] = await Promise.all([
+      connect(await tokenFor(owner)),
+      connect(await tokenFor(member)),
+      connect(await tokenFor(other)),
+    ]);
+
+    const memberIncoming = waitFor<{ call: CallSessionDTO }>(memberSocket, "call:incoming");
+    const otherIncoming = waitFor<{ call: CallSessionDTO }>(otherSocket, "call:incoming");
+    const startAck = await startCall(ownerSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "video",
+    });
+    if (!startAck.ok) throw new Error("group call did not start");
+
+    const call = startAck.data.call;
+    expect(call.conversationType).toBe("group");
+    expect(call.conversationName).toBe("Socket group");
+
+    const [memberEvent, otherEvent] = await Promise.all([memberIncoming, otherIncoming]);
+    expect(memberEvent.call.id).toBe(call.id);
+    expect(otherEvent.call.id).toBe(call.id);
+
+    const ownerJoined = await joinCall(ownerSocket, { callId: call.id });
+    expect(ownerJoined.ok).toBe(true);
+
+    const answerAck = await answerCall(memberSocket, { callId: call.id });
+    expect(answerAck.ok).toBe(true);
+    if (!answerAck.ok) return;
+    expect(answerAck.data.call.status).toBe("active");
+    expect(answerAck.data.call.participants.map((entry) => entry.userId)).toEqual(
+      expect.arrayContaining([owner._id.toString(), member._id.toString()]),
+    );
+
+    await answerCall(otherSocket, { callId: call.id });
+
+    // Leaving one side must not end the group call.
+    const leaveAck = await leaveCall(memberSocket, { callId: call.id });
+    expect(leaveAck.ok).toBe(true);
+
+    const afterLeave = await CallLog.findById(call.id).lean();
+    expect(afterLeave?.status).toBe("active");
+    expect(
+      afterLeave?.participants.find((entry) => entry.userId.toString() === member._id.toString())
+        ?.leftAt,
+    ).toBeInstanceOf(Date);
+
+    const endedEvent = waitFor<{ callId: string; reason: string }>(otherSocket, "call:ended");
+    await leaveCall(ownerSocket, { callId: call.id });
+    await leaveCall(otherSocket, { callId: call.id });
+
+    await expect(endedEvent).resolves.toMatchObject({ callId: call.id, reason: "ended" });
+    const stored = await CallLog.findById(call.id).lean();
+    expect(stored?.status).toBe("ended");
+  });
+
+  it("caps group calls at ten participants", async () => {
+    const owner = await makeUser("Owner");
+    const member = await makeUser("Member");
+    const { conversation } = await makeGroupConversation(owner, [member]);
+
+    const call = await CallLog.create({
+      conversationId: conversation._id,
+      conversationType: "group",
+      conversationName: "Socket group",
+      roomName: `call-${randomUUID()}`,
+      startedBy: owner._id,
+      startedByName: owner.displayName,
+      mode: "audio",
+      status: "active",
+      participants: Array.from({ length: MAX_CALL_PARTICIPANTS }, (_, index) => ({
+        userId: new Types.ObjectId(),
+        displayName: `Member ${index}`,
+        joinedAt: new Date(),
+      })),
+    });
+
+    const memberSocket = await connect(await tokenFor(member));
+
+    expect(await answerCall(memberSocket, { callId: call._id.toString() })).toEqual({
+      ok: false,
+      error: "CALL_FULL",
+    });
+    expect(await joinCall(memberSocket, { callId: call._id.toString() })).toEqual({
+      ok: false,
+      error: "CALL_FULL",
+    });
+
+    await CallLog.updateOne({ _id: call._id }, { $set: { "participants.0.leftAt": new Date() } });
+    expect((await joinCall(memberSocket, { callId: call._id.toString() })).ok).toBe(true);
+  });
+
+  it("lets an owner or admin remove a participant", async () => {
+    const owner = await makeUser("Owner");
+    const member = await makeUser("Member");
+    const { conversation } = await makeGroupConversation(owner, [member]);
+
+    const [ownerSocket, memberSocket] = await Promise.all([
+      connect(await tokenFor(owner)),
+      connect(await tokenFor(member)),
+    ]);
+
+    const incoming = waitFor<{ call: CallSessionDTO }>(memberSocket, "call:incoming");
+    const startAck = await startCall(ownerSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "audio",
+    });
+    if (!startAck.ok) throw new Error("group call did not start");
+    const call = startAck.data.call;
+    await incoming;
+
+    await joinCall(ownerSocket, { callId: call.id });
+    await answerCall(memberSocket, { callId: call.id });
+
+    // Plain members cannot remove anyone.
+    expect(
+      await removeParticipant(memberSocket, { callId: call.id, userId: owner._id.toString() }),
+    ).toEqual({ ok: false, error: "FORBIDDEN" });
+
+    const removedEvent = waitFor<{ callId: string; userId: string }>(memberSocket, "call:removed");
+    const removeAck = await removeParticipant(ownerSocket, {
+      callId: call.id,
+      userId: member._id.toString(),
+    });
+    expect(removeAck.ok).toBe(true);
+    await expect(removedEvent).resolves.toMatchObject({
+      callId: call.id,
+      userId: member._id.toString(),
+    });
+    expect(removeLiveKitParticipantMock).toHaveBeenCalledWith(call.roomName, member._id.toString());
+
+    const stored = await CallLog.findById(call.id).lean();
+    expect(
+      stored?.participants.find((entry) => entry.userId.toString() === member._id.toString())
+        ?.leftAt,
+    ).toBeInstanceOf(Date);
+    expect(stored?.removedUserIds.map((id) => id.toString())).toContain(member._id.toString());
+    expect(stored?.status).toBe("active");
+
+    // The removed member cannot rejoin.
+    expect(await answerCall(memberSocket, { callId: call.id })).toEqual({
+      ok: false,
+      error: "REMOVED",
+    });
+    expect(await joinCall(memberSocket, { callId: call.id })).toEqual({
+      ok: false,
+      error: "REMOVED",
+    });
+  });
+
+  it("does not end a group call when a member declines", async () => {
+    const owner = await makeUser("Owner");
+    const member = await makeUser("Member");
+    const { conversation } = await makeGroupConversation(owner, [member]);
+
+    const [ownerSocket, memberSocket] = await Promise.all([
+      connect(await tokenFor(owner)),
+      connect(await tokenFor(member)),
+    ]);
+
+    const incoming = waitFor<{ call: CallSessionDTO }>(memberSocket, "call:incoming");
+    const startAck = await startCall(ownerSocket, {
+      conversationId: conversation._id.toString(),
+      mode: "audio",
+    });
+    if (!startAck.ok) throw new Error("group call did not start");
+    const call = startAck.data.call;
+    await incoming;
+
+    expect(await declineCall(memberSocket, { callId: call.id })).toEqual({
+      ok: true,
+      data: { callId: call.id },
+    });
+
+    const stored = await CallLog.findById(call.id).lean();
+    expect(stored?.status).toBe("ringing");
+
+    const endedEvent = waitFor<{ callId: string; reason: string }>(memberSocket, "call:ended");
+    await endCall(ownerSocket, { callId: call.id });
+    await expect(endedEvent).resolves.toMatchObject({ callId: call.id, reason: "ended" });
   });
 });
