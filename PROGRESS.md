@@ -4,10 +4,11 @@ Last updated: 2026-12-11
 
 ## Current phase
 
-**Phase 5 — group calls: complete. Waiting for owner review before Phase 6.**
+**Phase 6 — polish and deployment: complete. Waiting for owner review.**
 
-Phase 1 (foundation and auth), Phase 2 (1:1 chat), Phase 3 (group chat), and Phase 4 (1:1 calls)
-were reviewed and approved earlier. The Render deployment fix is included in Phase 4.
+Phases 1–5 were reviewed and approved earlier. Phase 6 hardens accessibility and error handling,
+adds deployment hardening, and refreshes the documentation. The Render deployment fix is included
+in Phase 4.
 
 ## Done
 
@@ -236,6 +237,47 @@ Housekeeping:
 - `livekit-server-sdk` added to the socket app, `.env.example`/deployment notes unchanged
   because the socket server reads the same existing LiveKit variables.
 
+### Phase 6 — polish, accessibility, and deployment readiness
+
+Accessibility:
+
+- Modal dialogs (`DialogShell` and the call dialogs) now trap focus, close on Escape where safe,
+  lock background scroll, and return focus to the trigger that opened them. Incoming calls keep
+  Escape disabled so a call cannot be declined by accident.
+- Added a translated “Skip to content” link as the first tab stop, with a `#main-content` target.
+- Connection banners and the typing indicator are live regions again, so reconnects and typing are
+  announced. Existing error banners already use `role="alert"`.
+- The group chat header was checked at a 360 px viewport with all call controls, and the layout does
+  not scroll horizontally.
+
+Error handling, loading, and empty states:
+
+- Added a shared `QueryError` retry state and wired it into the conversation list, user search,
+  message list, message search, group discovery, group info, and call history.
+- Group info no longer spins forever when its request fails.
+- The locale error boundary logs the error and keeps the translated reset action.
+
+Deployment hardening:
+
+- `next.config.ts` now sends `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and a
+  `Permissions-Policy` that keeps camera and microphone available for calls, and removes the
+  `X-Powered-By` header.
+- Added an SVG app icon, so the browser no longer requests a missing favicon.
+- Verified the single-container production build locally: `/health` returns 200 after boot, `/en`
+  renders, security headers are present, `/api/conversations` returns 401 without a session, and the
+  icon is served.
+
+Tests:
+
+- `next.config.ts` unit test for the baseline security headers.
+- Playwright accessibility spec: skip link, dialog focus trap/Escape/focus restore, retry from a
+  failed conversations request, and a narrow-phone group chat header check.
+
+Housekeeping:
+
+- README and `PROGRESS.md` describe the final state, remaining manual checks, and the deployment
+  smoke results.
+
 ## Verification
 
 All commands passed on 2026-12-11:
@@ -243,22 +285,22 @@ All commands passed on 2026-12-11:
 ```text
 pnpm lint        # pass
 pnpm typecheck   # pass
-pnpm test        # 122 tests passed (shared 37, web 66, socket 19)
-pnpm test:e2e    # 13 Playwright tests passed
+pnpm test        # 123 tests passed (shared 37, web 67, socket 19)
+pnpm test:e2e    # 17 Playwright tests passed
 pnpm format:check # pass
 pnpm build       # Next.js production build passed
 ```
 
-E2E covers landing/locale switch, protected redirect, register → sign out → sign in, guest sign-in, password mismatch, two-user realtime chat with typing, the guest voice-note restriction, group creation with an invite link, joining and chatting as an invited member, public-group discovery and joining, the guest group-creation restriction, call ringing → decline → history, call accept → hang up, and group-call ringing → decline → history.
+E2E covers landing/locale switch, protected redirect, register → sign out → sign in, guest sign-in, password mismatch, two-user realtime chat with typing, the guest voice-note restriction, group creation with an invite link, joining and chatting as an invited member, public-group discovery and joining, the guest group-creation restriction, call ringing → decline → history, call accept → hang up, group-call ringing → decline → history, the skip link, dialog keyboard behavior, retry after a failed conversations request, and the narrow-phone group header.
 
 ## Next
 
-Phase 6 — polish and deployment (do not start until the owner approves Phase 5):
+No further phases are planned. Remaining work is owner review and manual verification:
 
-- Error handling, loading/empty states, and an accessibility pass.
-- README screenshots and a final deployment checklist.
-- Deploy the web app to Vercel (or Render) and the socket server to a free host.
-- LiveKit media join/leave e2e coverage once LiveKit credentials are available.
+- Deploy to Render from the `dev` branch (the blueprint and Dockerfile are ready) and run the
+  manual checklist below with real LiveKit, Cloudinary, Google OAuth, and Atlas credentials.
+- Add screenshots to the README from the deployed instance.
+- Add LiveKit media join/leave e2e coverage once credentials are available in CI.
 
 ## Known issues and notes
 
@@ -293,9 +335,11 @@ Phase 6 — polish and deployment (do not start until the owner approves Phase 5
 - The single-container build uses a custom Next.js server (`apps/web/server.ts`) so Socket.io and Next share one port. The split deployment still uses `next start`.
 - The custom server binds to `0.0.0.0` on `PORT` (Render uses `10000`) and logs each boot step, so a 502 can be traced from the Render logs.
 - The Render keep-alive pings `/health` every 14 minutes to stay under the free tier's 15-minute idle limit. If the service is stopped manually, only an external cron can start it again.
-- Screenshots are still to be added.
+- Screenshots are still to be added from a deployed instance.
+- The security headers intentionally omit a Content-Security-Policy because Next.js inline scripts,
+  LiveKit, and Cloudinary need a carefully tested policy; add and verify one before a public launch.
 
-## Manual test checklist for Phase 5
+## Manual test checklist for Phase 6
 
 1. Copy both `.env.example` files and fill in `MONGODB_URI`, `AUTH_SECRET`,
    `SOCKET_TOKEN_SECRET` (same value in both), the three Cloudinary variables, and
@@ -327,7 +371,12 @@ Phase 6 — polish and deployment (do not start until the owner approves Phase 5
     account sees “You were removed from the call”, cannot rejoin, and the rest of the call keeps
     running. Confirm a plain member has no remove buttons.
 14. Open group call history and confirm the “Group call” label and participant count.
-15. Repeat on a narrow mobile viewport, in dark mode, and in Bangla.
+15. Keyboard-only pass: Tab to the “Skip to content” link and activate it; open each dialog, Tab
+    through every control without leaving the dialog, close with Escape, and confirm focus returns
+    to the button that opened it.
+16. Stop the API (or block `/api/conversations` in devtools), reload the chat page, and confirm the
+    retry state appears and recovers after the API is back.
+17. Repeat on a narrow mobile viewport, in dark mode, and in Bangla.
 
 ## Commands
 

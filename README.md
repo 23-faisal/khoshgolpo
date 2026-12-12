@@ -2,7 +2,7 @@
 
 A realtime chat and audio/video calling web app for 1:1 and group conversations, built with a free-tier-friendly stack. Khoshgolpo is a portfolio project targeting 1,000–2,000 users, primarily in Bangladesh.
 
-> **Status:** Phase 5 (group audio/video calls) is complete. Polish and deployment are next.
+> **Status:** Phase 6 (polish and deployment) is complete. The app is ready to deploy and verify with real credentials.
 
 ## Tech stack
 
@@ -178,6 +178,14 @@ If Google credentials are absent, the app still works with email/password and gu
 - **Call logs** — every call is stored in the `callLogs` collection with its mode, timing, participants, and end reason. The chat header opens a call-history dialog with outgoing, incoming, missed, and group labels.
 - **One call at a time** — a conversation can only have one ringing or active call, and a stale ringing call (for example after a restart) is recovered automatically.
 - **Devices** — the browser asks for microphone/camera permission when a call starts. If access fails, the call continues with a clear notice instead of crashing.
+
+## Accessibility and resilience
+
+- **Keyboard dialogs** — dialogs trap focus, close on Escape where safe, restore focus to the button that opened them, and lock background scrolling. Incoming calls intentionally ignore Escape so they cannot be declined by accident.
+- **Skip link and landmarks** — a translated “Skip to content” link is the first tab stop and jumps to the `main` landmark.
+- **Live updates** — connection banners, typing indicators, errors, and call notices are announced through `role="status"`/`role="alert"` live regions.
+- **Retry states** — failed conversations, messages, search, group info, group discovery, and call history show a translated retry action instead of an empty screen.
+- **Security headers** — responses send `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and a `Permissions-Policy` that allows camera/microphone for calls. `X-Powered-By` is disabled.
 
 ## Scripts
 
@@ -463,11 +471,11 @@ Indexes: `(conversationId, createdAt, _id)`, `(conversationId, senderId, created
 3. **Group chat** — done
 4. 1:1 calls — done
 5. Group calls — done
-6. Polish and deployment — next
+6. Polish and deployment — done
 
 ## Screenshots
 
-Screenshots will be added after the UI is complete.
+Add screenshots from the deployed instance here before publishing the portfolio (landing page in light and dark mode, a direct chat, a group chat, and a group call).
 
 ## License
 
