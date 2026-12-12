@@ -56,7 +56,8 @@ test("a call rings the other user, who can decline it", async ({ browser }) => {
 
   await incoming.getByRole("button", { name: "Decline" }).click();
 
-  await expect(alicePage.getByRole("status")).toHaveText("Call declined");
+  // The chat typing indicator is a live region too, so scope to the call notice.
+  await expect(alicePage.getByRole("status").filter({ hasText: "Call declined" })).toBeVisible();
   await expect(bobPage.getByRole("dialog", { name: "Incoming audio call" })).toHaveCount(0);
 
   await alicePage.getByRole("button", { name: "Call history", exact: true }).click();
