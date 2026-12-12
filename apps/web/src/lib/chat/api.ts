@@ -71,6 +71,38 @@ export function searchUsers(query: string): Promise<{ users: ChatUserSummary[] }
   return request(`/api/users/search?${params.toString()}`);
 }
 
+interface CloudinaryUpload {
+  secure_url?: string;
+  public_id?: string;
+  bytes?: number;
+  width?: number;
+  height?: number;
+  duration?: number;
+}
+
+function positiveDimension(value: number | undefined): number | undefined {
+  // Audio uploads report width/height as 0; the message schema only accepts
+  // positive dimensions, so zeroes must be dropped instead of sent.
+  return typeof value === "number" && value > 0 ? value : undefined;
+}
+
+export function mediaFromUpload(
+  mimeType: string,
+  uploaded: CloudinaryUpload,
+): MediaAttachment | null {
+  if (!uploaded.secure_url || !uploaded.public_id) return null;
+
+  return {
+    url: uploaded.secure_url,
+    publicId: uploaded.public_id,
+    mimeType,
+    bytes: uploaded.bytes,
+    width: positiveDimension(uploaded.width),
+    height: positiveDimension(uploaded.height),
+    durationMs: uploaded.duration ? Math.round(uploaded.duration * 1000) : undefined,
+  };
+}
+
 export function uploadMedia(
   kind: "image" | "voice",
   file: File,
@@ -94,35 +126,16 @@ export function uploadMedia(
     const response = await fetch(signature.uploadUrl, { method: "POST", body: formData });
     if (!response.ok) throw new ChatApiError("UPLOAD_FAILED", response.status);
 
-    const uploaded = (await response.json()) as {
-      secure_url?: string;
-      public_id?: string;
-      bytes?: number;
-      width?: number;
-      height?: number;
-      duration?: number;
-    };
-
-    if (!uploaded.secure_url || !uploaded.public_id) {
-      throw new ChatApiError("UPLOAD_FAILED", 502);
-    }
+    const uploaded = (await response.json()) as CloudinaryUpload;
+    const media = mediaFromUpload(file.type, uploaded);
+    if (!media) throw new ChatApiError("UPLOAD_FAILED", 502);
 
     // Cloudinary does not enforce a signed size limit, so check the real size.
     if (uploaded.bytes && uploaded.bytes > signature.maxFileSize) {
       throw new ChatApiError("FILE_TOO_LARGE", 413);
     }
 
-    return {
-      media: {
-        url: uploaded.secure_url,
-        publicId: uploaded.public_id,
-        mimeType: file.type,
-        bytes: uploaded.bytes,
-        width: uploaded.width,
-        height: uploaded.height,
-        durationMs: uploaded.duration ? Math.round(uploaded.duration * 1000) : undefined,
-      },
-    };
+    return { media };
   });
 }
 
