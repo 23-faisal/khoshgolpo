@@ -89,7 +89,6 @@ export function uploadMedia(
     formData.set("timestamp", String(signature.timestamp));
     formData.set("signature", signature.signature);
     formData.set("folder", signature.folder);
-    formData.set("max_file_size", String(signature.maxFileSize));
     formData.set("allowed_formats", signature.allowedFormats);
 
     const response = await fetch(signature.uploadUrl, { method: "POST", body: formData });
@@ -106,6 +105,11 @@ export function uploadMedia(
 
     if (!uploaded.secure_url || !uploaded.public_id) {
       throw new ChatApiError("UPLOAD_FAILED", 502);
+    }
+
+    // Cloudinary does not enforce a signed size limit, so check the real size.
+    if (uploaded.bytes && uploaded.bytes > signature.maxFileSize) {
+      throw new ChatApiError("FILE_TOO_LARGE", 413);
     }
 
     return {

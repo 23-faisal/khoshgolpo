@@ -112,6 +112,7 @@
     "connecting": "Connecting...",
     "reconnecting": "Connection lost. Reconnecting...",
     "uploadFailed": "Upload failed. Please try again.",
+    "uploadsNotConfigured": "Uploads are not configured on this server.",
     "fileTooLarge": "That file is too large.",
     "voiceGuestRestricted": "Guests cannot send voice notes.",
     "micDenied": "Microphone access was denied.",

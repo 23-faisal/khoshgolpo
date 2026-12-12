@@ -45,8 +45,11 @@ export function maxBytesFor(kind: "image" | "voice"): number {
 }
 
 /**
- * Cloudinary enforces the signed `max_file_size` and `allowed_formats` on the
- * direct upload, so the browser never has to proxy large files through us.
+ * Signs a direct browser upload. Cloudinary signs only the parameters it knows
+ * (`timestamp`, `folder`, `allowed_formats`); including anything else in the
+ * signature makes the upload fail with "Invalid Signature". File size is
+ * therefore enforced by us: before signing, after the upload, and again when the
+ * message is saved.
  */
 export function createUploadSignature(
   kind: "image" | "voice",
@@ -62,7 +65,6 @@ export function createUploadSignature(
     {
       timestamp,
       folder,
-      max_file_size: maxFileSize,
       allowed_formats: allowedFormats,
     },
     config.apiSecret,

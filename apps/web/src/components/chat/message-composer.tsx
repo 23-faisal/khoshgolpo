@@ -24,6 +24,7 @@ type ErrorKey =
   | "microphoneUnsupported"
   | "voiceGuestRestricted"
   | "uploadFailed"
+  | "uploadsNotConfigured"
   | "messageFailed";
 
 function errorLabel(code: string | null): ErrorKey | null {
@@ -35,6 +36,7 @@ function errorLabel(code: string | null): ErrorKey | null {
     microphoneUnsupported: "microphoneUnsupported",
     voiceGuestRestricted: "voiceGuestRestricted",
     uploadFailed: "uploadFailed",
+    UPLOADS_NOT_CONFIGURED: "uploadsNotConfigured",
     messageFailed: "messageFailed",
   };
 
@@ -149,7 +151,7 @@ export function MessageComposer({
         queryClient.setQueryData<MessagesData>(chatKeys.messages(conversationId), (data) =>
           dropMessage(data, optimistic.id),
         );
-        setError("messageFailed");
+        setError(ack.error === "FILE_TOO_LARGE" ? "FILE_TOO_LARGE" : "messageFailed");
         return;
       }
 
