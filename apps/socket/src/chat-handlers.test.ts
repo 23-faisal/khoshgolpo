@@ -301,6 +301,73 @@ describe("socket chat", () => {
     expect(invalid).toEqual({ ok: false, error: "VALIDATION" });
   });
 
+  it("accepts valid media from our Cloudinary cloud and rejects oversized or foreign media", async () => {
+    const alice = await makeUser("Media Alice");
+    const bob = await makeUser("Media Bob");
+    const conversation = await makeConversation(alice, bob);
+
+    const aliceSocket = await connect(await tokenFor(alice));
+    const base = {
+      conversationId: conversation._id.toString(),
+      clientId: "media-1",
+      type: "image",
+    } as const;
+
+    const foreign = await sendMessage(aliceSocket, {
+      ...base,
+      media: {
+        url: "https://res.cloudinary.com/other-cloud/image/upload/x.png",
+        publicId: "x",
+        mimeType: "image/png",
+        bytes: 1024,
+      },
+    });
+    expect(foreign).toEqual({ ok: false, error: "VALIDATION" });
+
+    const oversizedImage = await sendMessage(aliceSocket, {
+      ...base,
+      media: {
+        url: "https://res.cloudinary.com/test-cloud/image/upload/big.png",
+        publicId: "big",
+        mimeType: "image/png",
+        bytes: 5 * 1024 * 1024 + 1,
+      },
+    });
+    expect(oversizedImage).toEqual({ ok: false, error: "FILE_TOO_LARGE" });
+
+    const oversizedVoice = await sendMessage(aliceSocket, {
+      ...base,
+      clientId: "media-2",
+      type: "voice",
+      media: {
+        url: "https://res.cloudinary.com/test-cloud/video/upload/big.webm",
+        publicId: "big-voice",
+        mimeType: "audio/webm",
+        bytes: 2 * 1024 * 1024 + 1,
+      },
+    });
+    expect(oversizedVoice).toEqual({ ok: false, error: "FILE_TOO_LARGE" });
+
+    const saved = await sendMessage(aliceSocket, {
+      ...base,
+      clientId: "media-3",
+      media: {
+        url: "https://res.cloudinary.com/test-cloud/image/upload/small.png",
+        publicId: "small",
+        mimeType: "image/png",
+        bytes: 1024,
+        width: 2,
+        height: 2,
+      },
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.data.message.type).toBe("image");
+    expect(saved.data.message.mediaUrl).toBe(
+      "https://res.cloudinary.com/test-cloud/image/upload/small.png",
+    );
+  });
+
   it("edits, reacts to, and deletes messages with permissions", async () => {
     const alice = await makeUser("Alice");
     const bob = await makeUser("Bob");

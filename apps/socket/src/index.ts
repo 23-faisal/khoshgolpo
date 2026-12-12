@@ -14,6 +14,14 @@ if (!socketSecret()) {
   process.exit(1);
 }
 
+// Media validation compares the URL host/path against this cloud name, so an
+// empty value silently rejects every image and voice note.
+if (!env.CLOUDINARY_CLOUD_NAME) {
+  console.warn(
+    "[khoshgolpo-socket] CLOUDINARY_CLOUD_NAME is not set: image and voice messages will be rejected. Copy it from apps/web/.env.",
+  );
+}
+
 await connectDatabase(env.MONGODB_URI);
 
 const app = createApp();

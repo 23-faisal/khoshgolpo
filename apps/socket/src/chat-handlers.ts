@@ -1,4 +1,6 @@
 import {
+  MAX_IMAGE_BYTES,
+  MAX_VOICE_NOTE_BYTES,
   deleteMessageSchema,
   editMessageSchema,
   hasVisibleText,
@@ -123,6 +125,13 @@ export function registerChatHandlers(server: ChatServer, socket: ChatSocket): vo
             !isAllowedMediaUrl(input.media.url, env.CLOUDINARY_CLOUD_NAME)
           ) {
             return fail(ack, "VALIDATION");
+          }
+
+          // Cloudinary cannot enforce a size cap on signed direct uploads, so
+          // reject oversized attachments when they are attached to a message.
+          const maxBytes = mediaKind === "image" ? MAX_IMAGE_BYTES : MAX_VOICE_NOTE_BYTES;
+          if (input.media.bytes !== undefined && input.media.bytes > maxBytes) {
+            return fail(ack, "FILE_TOO_LARGE");
           }
         }
 
