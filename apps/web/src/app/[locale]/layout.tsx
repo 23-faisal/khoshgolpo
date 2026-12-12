@@ -43,10 +43,17 @@ export default async function LocaleLayout({
 
   setRequestLocale(locale);
   const messages = await getMessages();
+  const tc = await getTranslations({ locale, namespace: "common" });
 
   return (
     <html lang={locale} suppressHydrationWarning>
       <body className="bg-background text-foreground min-h-dvh font-sans antialiased">
+        <a
+          href="#main-content"
+          className="bg-primary text-primary-foreground sr-only rounded-md px-4 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[100]"
+        >
+          {tc("skipToContent")}
+        </a>
         <NextIntlClientProvider messages={messages}>
           <ThemeProvider
             attribute="class"
@@ -57,7 +64,9 @@ export default async function LocaleLayout({
             <QueryProvider>
               <div className="flex min-h-dvh flex-col">
                 <SiteHeader />
-                <main className="flex flex-1 flex-col">{children}</main>
+                <main id="main-content" className="flex flex-1 flex-col">
+                  {children}
+                </main>
               </div>
             </QueryProvider>
           </ThemeProvider>

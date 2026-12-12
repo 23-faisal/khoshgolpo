@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
 
 export function DialogShell({
   open,
@@ -18,6 +19,7 @@ export function DialogShell({
   children: ReactNode;
 }) {
   const t = useTranslations("chat");
+  const panelRef = useDialogFocus<HTMLDivElement>(open, onClose);
 
   if (!open) return null;
 
@@ -30,7 +32,9 @@ export function DialogShell({
       onClick={onClose}
     >
       <div
-        className="bg-card flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-xl border shadow-xl sm:rounded-xl"
+        ref={panelRef}
+        tabIndex={-1}
+        className="bg-card flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-xl border shadow-xl outline-none sm:rounded-xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2 border-b px-4 py-3">

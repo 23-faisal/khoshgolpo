@@ -8,6 +8,7 @@ import { UserAvatar } from "@/components/chat/user-avatar";
 import { CallView } from "@/components/calls/call-view";
 import { useConversationsQuery } from "@/hooks/use-chat-data";
 import { useCallSocket } from "@/hooks/use-call-socket";
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import { useCallStore } from "@/lib/calls/store";
 
 const ERROR_KEYS = {
@@ -123,6 +124,7 @@ export function CallManager({
           name={outgoingPeerName ?? ""}
           title={t("calling", { name: outgoingPeerName ?? "" })}
           mode={outgoing.mode}
+          onClose={endActive}
         >
           <div className="text-muted-foreground flex items-center gap-2 text-sm">
             <Loader2 className="size-4 animate-spin" />
@@ -167,13 +169,17 @@ function CallDialog({
   name,
   title,
   mode,
+  onClose,
   children,
 }: {
   name: string;
   title: string;
   mode: "audio" | "video";
+  onClose?: () => void;
   children: React.ReactNode;
 }) {
+  const panelRef = useDialogFocus<HTMLDivElement>(true, onClose);
+
   return (
     <div
       role="dialog"
@@ -181,7 +187,11 @@ function CallDialog({
       aria-label={title}
       className="fixed inset-0 z-[70] grid place-items-center bg-black/60 p-4 backdrop-blur-sm"
     >
-      <div className="bg-card text-card-foreground w-full max-w-sm rounded-2xl border p-6 text-center shadow-2xl">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="bg-card text-card-foreground w-full max-w-sm rounded-2xl border p-6 text-center shadow-2xl outline-none"
+      >
         <div className="relative mx-auto mb-3 w-fit">
           <UserAvatar name={name} size={72} />
           <span className="bg-primary text-primary-foreground absolute -end-2 -bottom-2 grid size-7 place-items-center rounded-full">
