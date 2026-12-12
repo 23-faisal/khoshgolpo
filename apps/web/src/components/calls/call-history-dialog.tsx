@@ -5,6 +5,7 @@ import { Loader2, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from
 import { useLocale, useTranslations } from "next-intl";
 
 import { DialogShell } from "@/components/chat/dialog-shell";
+import { QueryError } from "@/components/query-error";
 import { useCallHistoryQuery } from "@/hooks/use-call-data";
 
 function formatDuration(startedAt: string, endedAt?: string): string {
@@ -38,6 +39,8 @@ export function CallHistoryDialog({
         <div className="text-muted-foreground flex justify-center py-10">
           <Loader2 className="size-5 animate-spin" />
         </div>
+      ) : query.isError ? (
+        <QueryError onRetry={() => void query.refetch()} />
       ) : calls.length === 0 ? (
         <div className="text-muted-foreground py-8 text-center">
           <Phone className="mx-auto mb-3 size-6" />

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { DialogShell } from "@/components/chat/dialog-shell";
+import { QueryError } from "@/components/query-error";
 import { GroupInvitesPanel } from "@/components/chat/group-invites-panel";
 import { GroupMembersPanel } from "@/components/chat/group-members-panel";
 import { Button } from "@/components/ui/button";
@@ -64,9 +65,13 @@ export function GroupInfoDialog({
   return (
     <DialogShell open={open} onClose={onClose} title={t("groupInfo")}>
       {query.isLoading || !group ? (
-        <div className="text-muted-foreground flex justify-center py-10">
-          <Loader2 className="size-5 animate-spin" />
-        </div>
+        query.isError ? (
+          <QueryError onRetry={() => void query.refetch()} />
+        ) : (
+          <div className="text-muted-foreground flex justify-center py-10">
+            <Loader2 className="size-5 animate-spin" />
+          </div>
+        )
       ) : (
         <div className="space-y-6">
           <div>

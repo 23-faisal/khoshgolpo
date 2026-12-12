@@ -9,7 +9,9 @@
     "bangla": "বাংলা",
     "switchLanguage": "Switch language",
     "toggleTheme": "Toggle theme",
-    "backHome": "Back home"
+    "backHome": "Back home",
+    "retry": "Retry",
+    "skipToContent": "Skip to content"
   },
   "home": {
     "title": "Chat and call with the people who matter",
@@ -245,7 +247,8 @@
     "notFoundDescription": "The page you are looking for does not exist.",
     "genericTitle": "Something went wrong",
     "genericDescription": "An unexpected error occurred. Please try again.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "loadFailed": "Couldn't load this. Check your connection and try again."
   },
   "metadata": {
     "title": "Khoshgolpo — Chat and calls",

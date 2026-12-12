@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { CallHistoryDialog } from "@/components/calls/call-history-dialog";
+import { QueryError } from "@/components/query-error";
 import { GroupInfoDialog } from "@/components/chat/group-info-dialog";
 import { MessageComposer } from "@/components/chat/message-composer";
 import { MessageList } from "@/components/chat/message-list";
@@ -257,7 +258,10 @@ export function ChatWindow({
       </header>
 
       {connectionState !== "connected" ? (
-        <div className="bg-amber-500/15 text-amber-900 dark:text-amber-200 px-3 py-1 text-center text-xs">
+        <div
+          role="status"
+          className="bg-amber-500/15 text-amber-900 dark:text-amber-200 px-3 py-1 text-center text-xs"
+        >
           {connectionState === "connecting" ? t("connecting") : t("reconnecting")}
         </div>
       ) : null}
@@ -279,7 +283,9 @@ export function ChatWindow({
 
           {debouncedSearch.trim().length >= 2 ? (
             <div className="max-h-64 overflow-y-auto border-t">
-              {searchQuery.data?.messages.length ? (
+              {searchQuery.isError ? (
+                <QueryError className="px-3 py-4" onRetry={() => void searchQuery.refetch()} />
+              ) : searchQuery.data?.messages.length ? (
                 searchQuery.data.messages.map((message) => (
                   <button
                     key={message.id}
@@ -326,6 +332,11 @@ export function ChatWindow({
         <div className="text-muted-foreground grid flex-1 place-items-center">
           <Loader2 className="size-6 animate-spin" />
         </div>
+      ) : messagesQuery.isError ? (
+        <QueryError
+          className="grid flex-1 place-content-center"
+          onRetry={() => void messagesQuery.refetch()}
+        />
       ) : (
         <MessageList
           messages={messages}
@@ -350,7 +361,7 @@ export function ChatWindow({
         />
       )}
 
-      <div className="text-muted-foreground h-5 px-3 text-xs">
+      <div role="status" aria-live="polite" className="text-muted-foreground h-5 px-3 text-xs">
         {typingNames.length === 1 ? t("typing", { name: typingNames[0] ?? "" }) : null}
         {typingNames.length > 1 ? t("typingMultiple") : null}
       </div>

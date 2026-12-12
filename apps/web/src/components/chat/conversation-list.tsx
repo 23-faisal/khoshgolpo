@@ -9,6 +9,7 @@ import { logoutAction } from "@/app/actions/auth";
 import { CreateGroupDialog } from "@/components/chat/create-group-dialog";
 import { DiscoverGroupsDialog } from "@/components/chat/discover-groups-dialog";
 import { Button } from "@/components/ui/button";
+import { QueryError } from "@/components/query-error";
 import { UserAvatar } from "@/components/chat/user-avatar";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
@@ -135,6 +136,8 @@ export function ConversationList({
                 <div className="text-muted-foreground flex justify-center py-6">
                   <Loader2 className="size-4 animate-spin" />
                 </div>
+              ) : searchQuery.isError ? (
+                <QueryError onRetry={() => void searchQuery.refetch()} />
               ) : searchQuery.data?.users.length ? (
                 <ul className="flex flex-col gap-0.5">
                   {searchQuery.data.users.map((user) => (
@@ -181,6 +184,8 @@ export function ConversationList({
             <div className="text-muted-foreground flex justify-center py-6">
               <Loader2 className="size-4 animate-spin" />
             </div>
+          ) : conversationsQuery.isError ? (
+            <QueryError onRetry={() => void conversationsQuery.refetch()} />
           ) : conversationsQuery.data?.conversations.length ? (
             <ul className="flex flex-col gap-0.5">
               {conversationsQuery.data.conversations.map((conversation) => {

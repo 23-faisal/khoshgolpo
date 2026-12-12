@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { DialogShell } from "@/components/chat/dialog-shell";
+import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useDiscoverGroupsQuery, useJoinPublicGroupMutation } from "@/hooks/use-group-data";
@@ -68,6 +69,8 @@ export function DiscoverGroupsDialog({
           <div className="text-muted-foreground flex justify-center py-6">
             <Loader2 className="size-4 animate-spin" />
           </div>
+        ) : query.isError ? (
+          <QueryError onRetry={() => void query.refetch()} />
         ) : query.data?.groups.length ? (
           <ul className="flex flex-col gap-2">
             {query.data.groups.map((group) => (
