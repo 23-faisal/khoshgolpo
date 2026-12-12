@@ -1,6 +1,6 @@
 # Khoshgolpo progress
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Current phase
 
@@ -262,7 +262,9 @@ Deployment hardening:
 - `next.config.ts` now sends `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and a
   `Permissions-Policy` that keeps camera and microphone available for calls, and removes the
   `X-Powered-By` header.
-- Added an SVG app icon, so the browser no longer requests a missing favicon.
+- Added a PNG app icon, Apple touch icon, and navbar brand mark from one optimized photo
+  (`src/app/icon.png`, `src/app/apple-icon.png`, `public/brand/logo.png`), so the browser no longer
+  requests a missing favicon and the header no longer uses the letter tile.
 - Verified the single-container production build locally: `/health` returns 200 after boot, `/en`
   renders, security headers are present, `/api/conversations` returns 401 without a session, and the
   icon is served.
@@ -280,12 +282,12 @@ Housekeeping:
 
 ## Verification
 
-All commands passed on 2026-12-11:
+All commands passed on 2026-12-12:
 
 ```text
 pnpm lint        # pass
 pnpm typecheck   # pass
-pnpm test        # 123 tests passed (shared 37, web 67, socket 19)
+pnpm test        # 130 tests passed (shared 37, web 73, socket 20)
 pnpm test:e2e    # 17 Playwright tests passed
 pnpm format:check # pass
 pnpm build       # Next.js production build passed

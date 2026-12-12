@@ -477,6 +477,12 @@ Indexes: `(conversationId, createdAt, _id)`, `(conversationId, senderId, created
 
 Add screenshots from the deployed instance here before publishing the portfolio (landing page in light and dark mode, a direct chat, a group chat, and a group call).
 
+## Brand assets
+
+The app icon and header logo use a photo by Volodymyr Hryshchenko on
+[Unsplash](https://unsplash.com/photos/V5vqWC9gyEU), cropped and optimized locally. Unsplash photos are
+free to use under the [Unsplash License](https://unsplash.com/license).
+
 ## License
 
 Portfolio project. No license has been chosen yet.
